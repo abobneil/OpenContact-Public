@@ -1,3 +1,4 @@
+import { version } from "../package.json";
 import { connectSetup } from "./entra.js";
 import { html, render, nothing } from "lit-html";
 
@@ -170,7 +171,7 @@ function draw() {
         ${admin ? (view === "Devices" ? devices() : view === "Activity" ? activity() : view === "Settings" ? settings() : view === "Address books" ? books() : view === "Assignments" ? assignments() : operations()) : session.kind === "setup" ? settings() : signIn()}
       </main>
       <footer>
-        <span>OpenContact · 0.3.0</span
+        <span>OpenContact · ${version}</span
         ><a href="/source.tar.gz${assetQuery}">Source code · AGPLv3</a>
       </footer>`,
     root,
@@ -824,6 +825,12 @@ function operations() {
         Refresh directory
       </button>
     </div>
+    ${data.update ? html`<div class="notice" role="status">
+      <strong>OpenContact ${data.update} is available.</strong>
+      You’re running ${version}.
+      <a href="https://github.com/abobneil/OpenContact-Public/releases/latest"
+        target="_blank" rel="noopener noreferrer">View release notes and upgrade steps</a>
+    </div>` : nothing}
     <div class="columns panel">
       ${[
         ["Address books", data.books.length],

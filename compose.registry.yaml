@@ -1,0 +1,64 @@
+name: opencontact-production
+services:
+  db:
+    image: ghcr.io/abobneil/opencontact:${OPENCONTACT_DB_TAG:-postgres-17}
+    networks: [database]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: opencontact
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Run sh scripts/init.sh first}
+      OPENCONTACT_PASSWORD: ${POSTGRES_PASSWORD:?Run sh scripts/init.sh first}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "opencontact", "-d", "opencontact"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+  app:
+    image: ghcr.io/abobneil/opencontact:${OPENCONTACT_VERSION:-latest}
+    networks: [default, database]
+    init: true
+    volumes:
+      - upgrade_backups:/var/lib/opencontact/backups
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    environment:
+      OC_UPDATE_CHECK: ${OC_UPDATE_CHECK:-1}
+      PUBLIC_URL: ${PUBLIC_URL:?Set the public HTTPS URL}
+      APP_KEY: ${APP_KEY:?Run sh scripts/init.sh first}
+      OC_REQUIRE_RESTRICTED_DB: "1"
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:?Set your Entra directory ID}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_SETUP_TENANT: ${ENTRA_SETUP_TENANT:-}
+      ENTRA_SETUP_CLIENT_ID: ${ENTRA_SETUP_CLIENT_ID:-}
+      JAMF_ORIGIN: ${JAMF_ORIGIN:?Set your Jamf HTTPS origin}
+      DATABASE_URL: postgres://opencontact:${POSTGRES_PASSWORD}@db/opencontact
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TO: ${SMTP_TO:-}
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      retries: 6
+    restart: unless-stopped
+
+networks:
+  database:
+    internal: true
+volumes:
+  upgrade_backups:
+  db:

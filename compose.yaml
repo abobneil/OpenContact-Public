@@ -21,6 +21,8 @@ services:
     build: .
     networks: [default, database]
     init: true
+    volumes:
+      - upgrade_backups:/var/lib/opencontact/backups
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
@@ -28,6 +30,7 @@ services:
     security_opt: ["no-new-privileges:true"]
     pids_limit: 128
     environment:
+      OC_UPDATE_CHECK: ${OC_UPDATE_CHECK:-1}
       PUBLIC_URL: ${PUBLIC_URL:?Set the public HTTPS URL}
       APP_KEY: ${APP_KEY:?Run sh scripts/init.sh first}
       OC_REQUIRE_RESTRICTED_DB: "1"
@@ -98,4 +101,5 @@ networks:
   database:
     internal: true
 volumes:
+  upgrade_backups:
   db:

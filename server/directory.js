@@ -71,6 +71,7 @@ export function directoryRoutes(app, db, config, services) {
     res.json({
       books,
       mail: !!app.locals.mail,
+      update: config.latest?.(),
       assignments,
       ...(await fleetStatus(db)),
       ...(await jamfSettings(db, config)),

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { migrate } from "./migrations.js";
 import pg from "pg";
 
 export async function database(url, path = ".data", restricted = false) {
@@ -45,7 +45,12 @@ export async function database(url, path = ".data", restricted = false) {
     const { PGlite } = await import("@electric-sql/pglite");
     db = new PGlite(path);
   }
-  await db.exec(await readFile(new URL("schema.sql", import.meta.url), "utf8"));
+  try {
+    await migrate(db, url);
+  } catch (error) {
+    await db.close();
+    throw error;
+  }
   return db;
 }
 export const rows = async (db, sql, args = []) =>

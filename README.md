@@ -26,15 +26,42 @@ OpenContact is free and self-hosted. You supply the infrastructure and Microsoft
 
 | Deployment | Start here |
 | --- | --- |
+| Linux x86-64 with registry access | Use [Docker Compose with prebuilt images](#docker-compose-with-prebuilt-images) for routine updates. |
 | Linux x86-64 with an existing HTTPS route | Download the production archive and its checksum from [Releases](https://github.com/abobneil/OpenContact-Public/releases/latest). Follow the [offline installer guide](docs/DEPLOY.md). Both Docker images are included. |
 | Linux x86-64 or ARM64 building from source | Use the commands below. This option also supports creating a Cloudflare Tunnel and running scheduled encrypted backups. |
+
+### Docker Compose with prebuilt images
+
+Already running OpenContact? **[Switch the offline installer once](docs/UPDATES.md#first-switch-from-the-offline-installer)** in the original installation directory. Keep your private `.env` and database volume.
+
+For a **fresh install**, download the [production archive and checksum](https://github.com/abobneil/OpenContact-Public/releases/latest). [Verify and install](docs/DEPLOY.md#1-verify-and-start) the bundle, then enable registry updates in the extracted directory. The installer includes both images so initial setup also works offline. To install directly from the registry instead, run the following in a new, private directory with Git, Docker Compose v2 and OpenSSL.
+
+```sh
+git clone --branch v0.4.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+cd opencontact
+sh scripts/init.sh
+cp compose.registry.yaml compose.yaml
+```
+
+Set `ENTRA_TENANT_ID` to your directory GUID and `JAMF_ORIGIN` to your exact Jamf HTTPS origin in `.env`. Use an existing HTTPS route to `http://127.0.0.1:3000`. Run the commands below, then [connect Microsoft Entra](#connect-microsoft-entra).
+
+### Update with Docker Compose
+
+With the registry Compose file in place, back up your settings and database, read the release notes, then run these commands in order.
+
+```sh
+docker compose pull
+docker compose up -d --wait
+```
+
+The app image is `ghcr.io/abobneil/opencontact:latest`. **Operations** announces newer stable releases. Updates keep your named volumes and take an encrypted snapshot before migrating an existing PostgreSQL database. Back up `APP_KEY` separately. See [version pinning, upgrade checks and rollback](docs/UPDATES.md).
 
 ### Build with Docker Compose
 
 Install Git, Bash, OpenSSL, curl, Python 3 and flock. Clone the release and choose an unused hostname.
 
 ```sh
-git clone --branch v0.3.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+git clone --branch v0.4.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
 cd opencontact
 sh scripts/init.sh
 docker compose up -d --build --wait

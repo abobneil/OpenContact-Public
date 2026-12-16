@@ -1,3 +1,4 @@
+import { updateCheck } from "./updates.js";
 import { integration } from "./auth.js";
 import { database } from "./db.js";
 import { settings } from "./config.js";
@@ -22,6 +23,10 @@ for (const name of ["jamf", "jamf-pending"]) {
     jamf.origin !== new URL(config.jamfOrigin).origin
   )
     throw Error("Stored Jamf tenant differs from JAMF_ORIGIN.");
+}
+if (!config.local && process.env.OC_UPDATE_CHECK !== "0") {
+  config.latest = updateCheck();
+  config.latest();
 }
 const { app, start } = createApp(db, config);
 const server = app.listen(3000, config.local ? "127.0.0.1" : "0.0.0.0", () =>

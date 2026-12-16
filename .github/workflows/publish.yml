@@ -1,0 +1,66 @@
+name: Publish OpenContact
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency: opencontact-public-release
+jobs:
+  release:
+    if: github.repository == 'abobneil/OpenContact-Public'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      packages: write
+    env:
+      IMAGE: ghcr.io/abobneil/opencontact
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify stable release at the tip of main
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$GITHUB_REF_NAME" = "v$version"
+          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          previous=$(git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          test "$previous" = "$GITHUB_REF_NAME"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Build and test both images before publishing
+        run: |
+          for part in app db; do
+            recipe=Dockerfile
+            tag=$VERSION
+            if [[ $part == db ]]; then
+              recipe=Dockerfile.db
+              tag=postgres-17-$VERSION
+            fi
+            docker build --pull -f "$recipe" -t "$IMAGE:$tag" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.version=$VERSION" .
+          done
+          bash scripts/verify-release.sh
+          bash scripts/package-images.sh
+      - name: Publish versioned images and promote stable tags
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE:postgres-17-$VERSION"
+          docker push "$IMAGE:$VERSION"
+          docker tag "$IMAGE:postgres-17-$VERSION" "$IMAGE:postgres-17"
+          docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
+          docker push "$IMAGE:postgres-17"
+          docker push "$IMAGE:latest"
+      - name: Publish matching offline download and update instructions
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "OpenContact $VERSION" --notes-file docs/RELEASE.md \
+            dist/*.tar.gz dist/*.sha256 compose.registry.yaml

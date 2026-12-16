@@ -166,11 +166,19 @@ function draw() {
     return;
   }
   const admin = session.kind === "admin";
+  const brand = html`<span class="mark" aria-hidden="true">O</span>OpenContact<span
+    class="brand-version">v${version}</span>`;
   render(
     html`<div class="page">
       <header>
         <div class="wrap">
-          <div class="brand"><span class="mark">O</span>OpenContact</div>
+          ${admin
+            ? html`<a class="brand" href="#Operations" aria-label="OpenContact · Operations"
+                @click=${(e) => {
+                  e.preventDefault();
+                  go("Operations");
+                }}>${brand}</a>`
+            : html`<div class="brand">${brand}</div>`}
           ${admin ? html`<nav aria-label="Main">${nav.map(link)}</nav>` : nothing}
           <button @click=${toggle} aria-label="Switch color theme">
             ${theme === "dark" ? "☀ Light" : "☾ Dark"}
@@ -198,11 +206,7 @@ function draw() {
         ${message ? html`<div class="notice" role="status">${message}</div>` : nothing}
         ${admin ? (view === "Devices" ? devices() : view === "Activity" ? activity() : view === "Settings" ? settings() : view === "Address books" ? books() : view === "Assignments" ? assignments() : operations()) : session.kind === "setup" ? settings() : signIn()}
       </main>
-    </div>
-    <footer>
-      <span>OpenContact · ${version}</span>
-      <a href="/source.tar.gz${assetQuery}">Source code · AGPLv3</a>
-    </footer>`,
+    </div>`,
     root,
   );
 }
@@ -736,6 +740,9 @@ function updatePanel() {
           </div>`}
       `}
     `}
+    <small class="source-link">
+      <a href="/source.tar.gz${assetQuery}">Source code · AGPLv3</a>
+    </small>
   </section>`;
 }
 

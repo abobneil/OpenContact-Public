@@ -54,11 +54,11 @@ export function createApp(db, config, services = providers) {
   const index = readFileSync(
     new URL("../public/index.html", import.meta.url),
     "utf8",
-  ).replace(/\/(style\.css|app\.js)"/g, `/$1?v=${version}"`);
+  ).replace(/\/(style\.css|app\.js|favicon\.ico)"/g, `/$1?v=${version}"`);
   app.get(["/", "/index.html"], (req, res) => {
     res.set("Cache-Control", "no-store").type("html").send(index);
   });
-  for (const file of ["app.js", "bridge.js", "style.css", "source.tar.gz"])
+  for (const file of ["app.js", "bridge.js", "style.css", "favicon.ico", "source.tar.gz"])
     app.get("/" + file, (req, res) => {
       res.set("Cache-Control", "no-store").sendFile(file, { root: "public" });
     });

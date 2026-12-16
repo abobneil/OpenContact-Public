@@ -18,6 +18,7 @@
 !docs/pilot.md
 !package-lock.json
 !package.json
+!public/favicon.ico
 !public/index.html
 !public/style.css
 !scripts/backup.sh

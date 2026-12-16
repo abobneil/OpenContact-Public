@@ -1,0 +1,101 @@
+services:
+  db:
+    build:
+      context: .
+      dockerfile: Dockerfile.db
+    networks: [database]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: opencontact
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Run sh scripts/init.sh first}
+      OPENCONTACT_PASSWORD: ${POSTGRES_PASSWORD:?Run sh scripts/init.sh first}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "opencontact", "-d", "opencontact"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+  app:
+    build: .
+    networks: [default, database]
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=32m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set the public HTTPS URL}
+      APP_KEY: ${APP_KEY:?Run sh scripts/init.sh first}
+      OC_REQUIRE_RESTRICTED_DB: "1"
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:-}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:-}
+      ENTRA_SETUP_TENANT: ${ENTRA_SETUP_TENANT:-}
+      ENTRA_SETUP_CLIENT_ID: ${ENTRA_SETUP_CLIENT_ID:-}
+      JAMF_ORIGIN: ${JAMF_ORIGIN:-}
+      DATABASE_URL: postgres://opencontact:${POSTGRES_PASSWORD}@db/opencontact
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_TO: ${SMTP_TO:-}
+    ports:
+      - "127.0.0.1:${HOST_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 10s
+      retries: 6
+    restart: unless-stopped
+  tunnel:
+    profiles: ["tunnel"]
+    build:
+      context: .
+      dockerfile: Dockerfile.connector
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+  backup:
+    profiles: ["backup"]
+    networks: [default, database]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    build:
+      context: .
+      dockerfile: Dockerfile.backup
+    environment:
+      PGHOST: db
+      PGUSER: opencontact
+      PGDATABASE: opencontact
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+      RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-}
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "find /tmp/last-success -mmin -1560 | grep -q ."]
+      interval: 1h
+      retries: 1
+networks:
+  database:
+    internal: true
+volumes:
+  db:

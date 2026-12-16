@@ -1,0 +1,18 @@
+# Locally managed Cloudflare Tunnel. The account login certificate stays off the VM.
+services:
+  connector:
+    build:
+      context: .
+      dockerfile: Dockerfile.connector
+    user: "${OC_CONNECTOR_UID:?Set connector user ID}"
+    command: tunnel --no-autoupdate --config /etc/cloudflared/config.yml run
+    volumes:
+      - "${OC_TUNNEL_DIR:?Set tunnel directory}/config.yml:/etc/cloudflared/config.yml:ro"
+      - "${OC_TUNNEL_DIR:?Set tunnel directory}/tunnel.json:/etc/cloudflared/tunnel.json:ro"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped

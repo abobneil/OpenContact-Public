@@ -1,0 +1,16 @@
+# Cloudflare 2026.12.0 with security updates for the Go compiler and x/net.
+FROM golang:1.27.5-alpine3.25@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMAXPROCS=2 GOMEMLIMIT=400MiB
+WORKDIR /src
+RUN set -eu; module=github.com/cloudflare/cloudflared@v0.0.0-20261203143229-735442ba3f83; \
+    go mod download -json "$module" > /tmp/module.json; \
+    grep -Fq 'h1:1ojo/d+djMF6rMaJvJFR6rpZbnGS8MRihi2AAlvjwUU=' /tmp/module.json; \
+    cp -R "/go/pkg/mod/$module/." .; chmod -R u+w .; \
+    go mod edit -require=golang.org/x/net@v0.64.0; \
+    go build -mod=mod -trimpath -ldflags='-s -w -X main.Version=2026.12.0' -o /cloudflared ./cmd/cloudflared
+
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /cloudflared /usr/local/bin/cloudflared
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/cloudflared"]

@@ -1,0 +1,16 @@
+FROM golang:1.27.5-alpine3.25@sha256:5f45016684b61f62471a0fb44e9f5db16a4583df2cd2897c8e601123415c124d AS build
+ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOMAXPROCS=2 GOMEMLIMIT=400MiB
+WORKDIR /src
+RUN set -eu; module=github.com/restic/restic@v0.20.0; \
+    go mod download -json "$module" > /tmp/module.json; \
+    grep -Fq 'h1:/we4oKsRB6mK5+0dfyjTFEWIYBIXvV1bvuR4dVPXN5w=' /tmp/module.json; \
+    cp -R "/go/pkg/mod/$module/." .; chmod -R u+w .; \
+    go mod edit -require=golang.org/x/net@v0.64.0; \
+    go build -mod=mod -trimpath -ldflags='-s -w -X main.version=0.20.0' -o /restic ./cmd/restic
+
+FROM postgres:17.12-alpine3.23@sha256:57a828ad76b719bbed499fc30f71754bbe37d78c8c4c990a1a2096380b8d7ca5
+RUN apk upgrade --no-cache && apk add --no-cache ca-certificates
+COPY --from=build /restic /usr/local/bin/restic
+COPY scripts/backup.sh /usr/local/bin/backup
+USER postgres
+ENTRYPOINT ["sh", "/usr/local/bin/backup"]

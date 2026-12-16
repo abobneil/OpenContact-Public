@@ -46,7 +46,7 @@ jobs:
               recipe=Dockerfile.db
               tag=postgres-17-$VERSION
             fi
-            docker build --pull -f "$recipe" -t "$IMAGE:$tag" \
+            docker build --pull --platform linux/amd64 --provenance=false -f "$recipe" -t "$IMAGE:$tag" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$REVISION" \
               --label "org.opencontainers.image.version=$VERSION" .
@@ -63,12 +63,12 @@ jobs:
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          docker push "$IMAGE:postgres-17-$VERSION"
-          docker push "$IMAGE:$VERSION"
+          docker push --platform linux/amd64 "$IMAGE:postgres-17-$VERSION"
+          docker push --platform linux/amd64 "$IMAGE:$VERSION"
           docker tag "$IMAGE:postgres-17-$VERSION" "$IMAGE:postgres-17"
           docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
-          docker push "$IMAGE:postgres-17"
-          docker push "$IMAGE:latest"
+          docker push --platform linux/amd64 "$IMAGE:postgres-17"
+          docker push --platform linux/amd64 "$IMAGE:latest"
       - name: Publish matching offline download and update instructions
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

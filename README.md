@@ -37,7 +37,7 @@ Already running OpenContact? **[Switch the offline installer once](docs/UPDATES.
 For a **fresh install**, download the [production archive and checksum](https://github.com/abobneil/OpenContact-Public/releases/latest). [Verify and install](docs/DEPLOY.md#1-verify-and-start) the bundle, then enable registry updates in the extracted directory. The installer includes both images so initial setup also works offline. To install directly from the registry instead, run the following in a new, private directory with Git, Docker Compose v2 and OpenSSL.
 
 ```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+git clone --branch v0.6.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
 cd opencontact
 sh scripts/init.sh
 cp compose.registry.yaml compose.yaml
@@ -65,7 +65,7 @@ The app image is `ghcr.io/abobneil/opencontact:latest`. **Operations** announces
 Install Git, Bash, OpenSSL, curl, Python 3 and flock. Clone the release and choose an unused hostname.
 
 ```sh
-git clone --branch v0.5.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+git clone --branch v0.6.0 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
 cd opencontact
 sh scripts/init.sh
 docker compose up -d --build --wait
@@ -89,6 +89,10 @@ Open the link privately within 15 minutes. Follow the [Entra registration guide]
 In the Microsoft Graph app manifest, edit the existing property to read `"groupMembershipClaims": "DirectoryRole"`. Keep the quotation marks and the comma before the next property.
 
 Choose **Connect with Microsoft**, approve consent and select an enabled administrator or security group. Completing setup signs you out. Sign back in as an authorized administrator to connect Jamf Pro.
+
+## Rotate the Microsoft Entra certificate
+
+Before the current certificate expires, open **Settings → Microsoft Entra ID → Rotate certificate**. Follow the [rotation guide](docs/operations.md#rotate-the-entra-signing-certificate) to add the new certificate to the existing app registration, test sign-in and retire the old certificate safely.
 
 ## Connect Jamf Pro with least privilege
 

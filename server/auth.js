@@ -2,22 +2,15 @@ import { z } from "zod";
 import { one, audit } from "./db.js";
 import { digest, open, seal, random, Problem, readToken } from "./config.js";
 import { script, newRegistration } from "./registration.js";
+import {
+  certificateInfo,
+  certificateRoutes,
+  completeRotation,
+} from "./certificates.js";
 import { beginLogin } from "./providers.js";
+import { integration, saveIntegration } from "./integrations.js";
+export { integration, saveIntegration };
 
-export async function integration(db, config, name) {
-  const row = await one(
-    db,
-    "SELECT encrypted FROM integrations WHERE name=$1",
-    [name],
-  );
-  return row && open(config, row.encrypted, name);
-}
-export async function saveIntegration(db, config, name, data) {
-  await db.query(
-    "INSERT INTO integrations(name, encrypted) VALUES($1,$2) ON CONFLICT(name) DO UPDATE SET encrypted=excluded.encrypted,updated=now()",
-    [name, seal(config, data, name)],
-  );
-}
 // Call under the integrations lock so a host export and a setup session
 // always use the same key pair.
 export async function prepareRegistration(tx, config) {
@@ -115,7 +108,7 @@ export function auth(app, db, config, services) {
       req.session?.kind === "admin" &&
       req.path.toLowerCase().startsWith("/api/") &&
       req.path !== "/api/logout" &&
-      (/^\/api\/updates\/install\/?$/i.test(req.path) ||
+      (/^\/api\/(updates\/install\/?$|certificate\/)/i.test(req.path) ||
         Date.now() - new Date(req.session.admin_checked).getTime() >= 300000)
     ) {
       const reg = await active();
@@ -183,6 +176,7 @@ export function auth(app, db, config, services) {
         admin: r.admin,
         expires: r.expires,
         thumbprint: digest(Buffer.from(r.certificate, "base64")),
+        ...(kind === "admin" && r === reg ? certificateInfo(r) : {}),
       };
     res.json({
       kind: kind === "login" ? null : kind,
@@ -300,6 +294,23 @@ export function auth(app, db, config, services) {
       });
       return res.redirect("/?registration=choose");
     }
+    if (claimed && flow.type === "rotate") {
+      try {
+        if (req.query.error) throw new Problem("Sign-in cancelled.", 403);
+        await completeRotation(
+          db,
+          config,
+          services,
+          s,
+          flow,
+          z.string().min(1).parse(req.query.code),
+          requireAccess,
+        );
+      } catch {
+        return res.redirect("/?rotation=failed");
+      }
+      return res.redirect("/?rotation=complete");
+    }
     if (claimed && flow.type === "consent") {
       const reg = candidate(s);
       if (
@@ -348,6 +359,14 @@ export function auth(app, db, config, services) {
       if (!current || current.candidate !== s.candidate)
         throw new Problem("Session changed. Start sign-in again.", 409);
       if (flow.test) {
+        if (
+          s.kind === "admin" &&
+          (await integration(tx, config, "entra"))?.rotation
+        )
+          throw new Problem(
+            "Finish certificate rotation before replacing the registration.",
+            409,
+          );
         await saveIntegration(tx, config, "entra", reg);
         await tx.query("DELETE FROM sessions");
         await tx.query("DELETE FROM integrations WHERE name='pending'");
@@ -601,4 +620,5 @@ export function auth(app, db, config, services) {
       throw new Problem("Administrator sign-in required.", 403);
     next();
   });
+  certificateRoutes(app, db, config, services);
 }

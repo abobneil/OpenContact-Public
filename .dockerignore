@@ -33,6 +33,9 @@
 !server/admin-access.js
 !server/app.js
 !server/auth.js
+!server/integrations.js
+!server/certificates.js
+!server/certificate-graph.js
 !server/config.js
 !server/dav.js
 !server/db.js

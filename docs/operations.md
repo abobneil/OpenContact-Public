@@ -10,6 +10,19 @@ Live Jamf assignments refresh every five minutes. Pilot rules follow the chosen 
 
 The worker checks profile scope before enabling reads. It reconciles ambiguous requests before retrying and polls installation inventory separately. Use **Devices** to retry a failed operation, rotate a device credential or revoke a phone. Use **Activity** to see the last 80 recorded actions. Inspect the profile directly in Jamf if there is an ownership or scope warning. Never paste a profile, credential, registration link or raw directory response into a bug report.
 
+## Rotate the Entra signing certificate
+
+Rotate while the current certificate still works. The signing certificate authenticates OpenContact to Microsoft. It is separate from the HTTPS certificate and Jamf device profiles. Use the existing app registration so the client ID, consent, administrator assignment and directory sources stay in place.
+
+1. Open **Settings → Microsoft Entra ID** as an OpenContact administrator. Compare the active thumbprint with **App registrations → OpenContact → Certificates & secrets → Certificates** in Entra. Choose **Rotate certificate**. OpenContact generates a one-year replacement and stores its private key encrypted in the database. Normal operations still use the active key.
+2. Choose **Add to Entra**. If prompted, copy **Object ID** from the app registration's **Overview**. Check the application (client) ID matches the one shown in OpenContact. The enterprise application has a different object ID.
+3. Confirm the new thumbprint appears alongside the old one. Choose **Verify and sign in** using the same OpenContact administrator. The server tests directory access and completes a new Microsoft sign-in with the replacement before activating it. If verification fails, leave both certificates in place, allow time for Entra to apply the change and retry.
+4. Check a directory refresh and take a fresh encrypted backup. Earlier backups may rely on the old key. Choose **Remove previous certificate from Entra** and confirm the previous thumbprint. If OpenContact cannot identify the old certificate ID or removal fails, delete only the previous thumbprint in Entra, verify the active one remains, then choose **Finish manually → Confirm manual removal**.
+
+Microsoft Graph supports [adding](https://learn.microsoft.com/en-us/graph/api/application-addkey?view=graph-rest-1.0) and [removing](https://learn.microsoft.com/en-us/graph/api/application-removekey?view=graph-rest-1.0) an app's own keys using a valid signing certificate. No additional Graph permissions are needed for these actions. If the tenant limits registration access, use **Upload manually in Entra**. Download the public `.cer` and ask an authorized app owner or administrator to upload it to the same registration. If an upload times out, compare thumbprints before uploading again.
+
+You can resume from Settings after a restart. **Cancel rotation** discards the staged private key. If the replacement is already in Entra, remove that unused replacement by thumbprint. If the active key has expired or been deleted and sign-in is blocked, use the [host recovery procedure](pilot.md#3-connect-microsoft-entra-id). Redeeming a recovery link invalidates existing sessions.
+
 ## Alerts
 
 Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM` and `SMTP_TO` in the private environment file. Use comma-separated recipient addresses. Provide `SMTP_USER` and `SMTP_PASSWORD` for an authenticated relay. Port 465 uses implicit TLS. Other ports require STARTTLS. Recreate the application with `docker compose up -d`, then select **Settings → Send test email**. Relay acceptance does not guarantee inbox delivery.

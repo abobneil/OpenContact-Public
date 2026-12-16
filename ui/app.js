@@ -724,6 +724,87 @@ function updatePanel() {
   </section>`;
 }
 
+function certificatePanel(reg) {
+  const r = reg.rotation;
+  const portal = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Credentials/appId/" + reg.client + "/isMSAApp~/false";
+  const link = html`<a href=${portal} target="_blank" rel="noopener noreferrer">Open Certificates &amp; secrets in Entra</a>`;
+  const update = async (step, values = {}) => {
+    try {
+      return await api("certificate/" + step, { ...(r ? { id: r.id } : {}), ...values });
+    } finally {
+      session = await api("session");
+    }
+  };
+  const add = action(async (fields) => {
+    const result = await update("add", fields);
+    message = result.needsId
+      ? "Enter the Object ID from the app registration overview, or upload the certificate manually."
+      : "Entra accepted the certificate. Verify it before switching.";
+  });
+  return html`<div class="cert">
+    <h3>Signing certificate</h3>
+    <p>Expires ${when(reg.expires)}<br />
+    <small>Entra thumbprint</small><code>${reg.fingerprint}</code></p>
+    ${!r ? html`
+      <p>Prepare a replacement for the same app registration. The current certificate stays active until verification succeeds.</p>
+      <button ?disabled=${busy} @click=${action(async () => {
+        await update("start", { client: reg.client, fingerprint: reg.fingerprint });
+      })}>Rotate certificate</button>` : r.next ? html`
+      <div class="inset">
+        <h3>Replacement certificate</h3>
+        <p>Expires ${when(r.next.expires)}<br /><code>${r.next.fingerprint}</code></p>
+        ${r.added ? html`<span class="pill">Added to Entra</span>` :
+          r.attempted ? html`<p>Upload status is uncertain. Check the replacement thumbprint in Entra before uploading it manually.</p>` :
+          r.needsId ? html`<form @submit=${add}>
+            <label>Application object ID
+              <input name="objectId" required autocomplete="off" pattern="[a-fA-F0-9-]{36}" />
+            </label>
+            <p>In Entra, open App registrations → OpenContact → Overview. Copy the Object ID for client <code>${reg.client}</code>.</p>
+            <button class="primary" ?disabled=${busy}>Add to Entra</button>
+          </form>` : html`<button class="primary" ?disabled=${busy} @click=${add}>Add to Entra</button>`}
+        ${!r.added ? html`<details ?open=${r.attempted}>
+          <summary>Upload manually in Entra</summary>
+          <p>Download the public certificate. In the existing application, choose Certificates → Upload certificate and confirm the new thumbprint. Leave the active certificate in place.</p>
+          <a download href="/api/certificate/download/${r.id}">Download public certificate (.cer)</a>
+        </details>` : nothing}
+        <p>${link}</p>
+        <p>After Entra lists the new certificate, verify directory access and sign in with this same administrator account to activate it.</p>
+        <div class="actions">
+          <button class=${r.added || r.attempted ? "primary" : ""} ?disabled=${busy}
+            @click=${action(async () => {
+              const result = await api("certificate/verify", { id: r.id });
+              location.assign(result.url);
+            })}>Verify and sign in</button>
+          <button ?disabled=${busy} @click=${action(async () => {
+            if (!confirm("Discard the replacement private key? If the replacement was uploaded, remove only its thumbprint in Entra: " + r.next.fingerprint)) return;
+            await update("cancel");
+            message = "Active certificate unchanged. Remove any uploaded replacement from Entra by its thumbprint: " + r.next.fingerprint;
+          })}>Cancel rotation</button>
+        </div>
+      </div>` : html`
+      <div class="inset">
+        <h3>Retire the previous certificate</h3>
+        <p>The new certificate passed Graph and sign-in checks. Verify directory sync and make a fresh backup before removing the previous certificate.</p>
+        <small>Previous thumbprint</small><code>${r.previous.fingerprint}</code>
+        <p>${link}</p>
+        ${r.previous.removable ? html`<button ?disabled=${busy} @click=${action(async () => {
+          if (!confirm("Remove only the previous certificate from Entra? " + r.previous.fingerprint)) return;
+          await update("retire", {manual:false});
+          message = "Previous certificate removed from Entra.";
+        })}>Remove previous certificate from Entra</button>` : nothing}
+        <details ?open=${!r.previous.removable}>
+          <summary>Finish manually</summary>
+          <p>In Entra, delete only the previous thumbprint shown above. Confirm it is gone and the active certificate is still listed.</p>
+          <button ?disabled=${busy} @click=${action(async () => {
+            if (!confirm("I verified that the previous certificate has been removed from Entra.")) return;
+            await update("retire", { manual:true });
+            message = "Manual retirement recorded.";
+          })}>Confirm manual removal</button>
+        </details>
+      </div>`}
+  </div>`;
+}
+
 function settings() {
   if (session.connect) return connectWizard();
   const pending = session.pending,
@@ -743,7 +824,7 @@ function settings() {
               <span class="pill">Active</span>
             </div>
             Tenant <code>${reg.tenant}</code>
-            <p>Certificate expires ${reg.expires}</p>
+            ${session.kind === "admin" && reg.fingerprint ? certificatePanel(reg) : html`<p>Certificate expires ${reg.expires}</p>`}
             ${reg.admin ? html`<p>Administrator · ${reg.admin.name} <code>${reg.admin.login || reg.admin.id}</code></p>` : nothing}
           </section>`
         : nothing
@@ -1998,6 +2079,7 @@ function deploymentPanel() {
 const fragment = new URLSearchParams(location.hash.slice(1));
 const token = fragment.get("setup");
 const registration = new URLSearchParams(location.search).get("registration");
+const rotation = new URLSearchParams(location.search).get("rotation");
 const failed = location.search.includes("signin=failed");
 history.replaceState(null, "", "/");
 view = "Operations";
@@ -2033,6 +2115,13 @@ run(async () => {
     if (registration === "retry")
       error =
         "Directory reads are not available yet. Allow a few minutes for Microsoft to apply consent, then check again.";
+  }
+  if (rotation && session.kind === "admin") {
+    view = "Settings";
+    if (rotation === "complete" && session.registration?.rotation?.previous)
+      message = "New certificate active. Verify directory sync before retiring the previous certificate.";
+    if (rotation === "failed")
+      error = "Could not switch certificates. Check the replacement in Entra and sign in again as the same administrator.";
   }
   if (failed) {
     view = "Settings";

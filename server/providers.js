@@ -1,3 +1,4 @@
+import { certificateGraph } from "./certificate-graph.js";
 import { readJson } from "./http.js";
 import { adminDirectory } from "./admin-access.js";
 import { profileClient } from "./jamf.js";
@@ -287,17 +288,21 @@ export function directory(get) {
     },
   };
 }
-async function graphClient(reg) {
+async function graphToken(reg) {
   const result = await token(reg, {
     grant_type: "client_credentials",
     scope: "https://graph.microsoft.com/.default",
   });
+  return result.access_token;
+}
+async function graphClient(reg) {
+  const accessToken = await graphToken(reg);
   return directory((url) =>
     request(
       url,
       {
         headers: {
-          authorization: "Bearer " + result.access_token,
+          authorization: "Bearer " + accessToken,
           ConsistencyLevel: "eventual",
         },
       },
@@ -378,4 +383,7 @@ async function jamfClient(reg, config) {
     },
   };
 }
-export const providers = { graphClient, signIn, jamfClient };
+async function certificateClient(reg) {
+  return certificateGraph(reg, await graphToken(reg));
+}
+export const providers = { graphClient, signIn, jamfClient, certificateClient };

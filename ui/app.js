@@ -63,7 +63,7 @@ async function api(path, body) {
   }
   const detail = payload?.error;
   const ray = r.headers?.get("cf-ray");
-  throw new Error(
+  const failure = new Error(
     detail ||
       "OpenContact did not return the expected API response (HTTP " +
         r.status +
@@ -71,8 +71,17 @@ async function api(path, body) {
         (ray ? " Cloudflare Ray ID " + ray + "." : "") +
         (path === "jamf/connect"
           ? " Check API Roles and Clients in Jamf before retrying."
+          : "") +
+        (path === "certificate/verify"
+          ? " Refresh Settings and check the active thumbprint. If the replacement is still pending, keep both certificates and retry Verify and sign in."
           : ""),
   );
+  failure.retryVerification = path === "certificate/verify" && r.status === 422 && payload?.retryVerification === true;
+  throw failure;
+}
+function scrollToTop() {
+  const page = root.querySelector(".page");
+  if (page) page.scrollTop = 0;
 }
 async function run(fn) {
   if (busy) return;
@@ -84,7 +93,7 @@ async function run(fn) {
     await fn();
   } catch (e) {
     error = e.message;
-    window.scrollTo(0, 0);
+    scrollToTop();
   } finally {
     busy = false;
     draw();
@@ -119,7 +128,7 @@ function go(page) {
   filter = "";
   edit = preview = assignment = deployment = previous = null;
   draw();
-  window.scrollTo(0, 0);
+  scrollToTop();
 }
 const nav = [
   "Operations",
@@ -154,7 +163,8 @@ function draw() {
   }
   const admin = session.kind === "admin";
   render(
-    html`<header>
+    html`<div class="page">
+      <header>
         <div class="wrap">
           <div class="brand"><span class="mark">O</span>OpenContact</div>
           <button @click=${toggle} aria-label="Switch color theme">
@@ -176,7 +186,7 @@ function draw() {
       </header>
       ${admin ? html`<nav><div class="wrap">${nav.map(link)}</div></nav>` : nothing}
       <main
-        class=${!admin || view === "Settings" ? "narrow" : ""}
+        class=${admin ? "" : "narrow"}
         aria-busy=${busy}
       >
         ${busy ? html`<div id="busy" role="status" aria-label="Working"></div>` : nothing}
@@ -184,10 +194,11 @@ function draw() {
         ${message ? html`<div class="notice" role="status">${message}</div>` : nothing}
         ${admin ? (view === "Devices" ? devices() : view === "Activity" ? activity() : view === "Settings" ? settings() : view === "Address books" ? books() : view === "Assignments" ? assignments() : operations()) : session.kind === "setup" ? settings() : signIn()}
       </main>
-      <footer>
-        <span>OpenContact · ${version}</span
-        ><a href="/source.tar.gz${assetQuery}">Source code · AGPLv3</a>
-      </footer>`,
+    </div>
+    <footer>
+      <span>OpenContact · ${version}</span>
+      <a href="/source.tar.gz${assetQuery}">Source code · AGPLv3</a>
+    </footer>`,
     root,
   );
 }
@@ -724,6 +735,30 @@ function updatePanel() {
   </section>`;
 }
 
+let verificationStatus = "";
+async function verifyCertificate(id) {
+  const delays = [5000, 10000];
+  try {
+    for (;;) {
+      verificationStatus = "Checking the replacement certificate and directory access…";
+      draw();
+      try {
+        const result = await api("certificate/verify", { id });
+        location.assign(result.url);
+        return;
+      } catch (e) {
+        if (!e.retryVerification || !delays.length) throw e;
+        const delay = delays.shift();
+        verificationStatus = "Waiting for Entra to recognize the certificate. Retrying in " + delay / 1000 + " seconds…";
+        draw();
+        await new Promise(resolve => setTimeout(resolve, delay));
+      }
+    }
+  } finally {
+    verificationStatus = "";
+  }
+}
+
 function certificatePanel(reg) {
   const r = reg.rotation;
   const portal = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationMenuBlade/~/Credentials/appId/" + reg.client + "/isMSAApp~/false";
@@ -769,12 +804,10 @@ function certificatePanel(reg) {
         </details>` : nothing}
         <p>${link}</p>
         <p>After Entra lists the new certificate, verify directory access and sign in with this same administrator account to activate it.</p>
+        ${verificationStatus ? html`<p role="status">${verificationStatus}</p>` : nothing}
         <div class="actions">
           <button class=${r.added || r.attempted ? "primary" : ""} ?disabled=${busy}
-            @click=${action(async () => {
-              const result = await api("certificate/verify", { id: r.id });
-              location.assign(result.url);
-            })}>Verify and sign in</button>
+            @click=${action(() => verifyCertificate(r.id))}>Verify and sign in</button>
           <button ?disabled=${busy} @click=${action(async () => {
             if (!confirm("Discard the replacement private key? If the replacement was uploaded, remove only its thumbprint in Entra: " + r.next.fingerprint)) return;
             await update("cancel");
@@ -984,9 +1017,9 @@ const people = (list) =>
     )}
   </div>`;
 function operations() {
-  const peopleById = new Map();
+  const contactIds = new Set();
   for (const b of data.books)
-    for (const c of b.contacts) peopleById.set(c.id, c);
+    for (const c of b.contacts) contactIds.add(c.id);
   const pending = data.books.filter((b) => b.review || b.error);
   return html`<div class="line">
       <h1>Operations</h1>
@@ -1015,7 +1048,7 @@ function operations() {
     <div class="columns panel">
       ${[
         ["Address books", data.books.length],
-        ["Unique contacts", peopleById.size],
+        ["Unique contacts", contactIds.size],
         [
           "Needs attention",
           pending.length + (data.devices || []).filter((d) => d.error).length,
@@ -1066,65 +1099,7 @@ function operations() {
                     <span>${b.contacts.length} people</span>
                   </div>`,
               )}
-            </div>
-            <label
-              >Find a contact<input
-                type="search"
-                placeholder="Name, email, number or department"
-                @input=${(e) => {
-                  filter = e.target.value;
-                  draw();
-                }}
-            /></label>
-            ${
-              filter
-                ? html`<div class="panel">
-                    ${[...peopleById.values()]
-                      .filter((c) =>
-                        (c.displayName + " " + details(c))
-                          .toLowerCase()
-                          .includes(filter.toLowerCase()),
-                      )
-                      .map(
-                        (c) =>
-                          html`<div class="row">
-                            <div>
-                              <b>${c.displayName}</b
-                              ><small>${details(c)}</small>
-                            </div>
-                            ${data.books
-                              .filter((b) =>
-                                b.contacts.some((p) => p.id === c.id),
-                              )
-                              .map((b) => {
-                                const contact = b.contacts.find(
-                                  (p) => p.id === c.id,
-                                );
-                                const devices = data.assignments
-                                  .filter((a) => a.live && a.book === b.id)
-                                  .map(
-                                    (a) =>
-                                      a.name +
-                                      (a.pilot
-                                        ? " (pilot #" + a.pilot + ")"
-                                        : ""),
-                                  );
-                                return html`<small
-                                  >${b.groups
-                                    .filter((g) =>
-                                      contact.sources?.includes(g.id),
-                                    )
-                                    .map((g) => g.name)
-                                    .join(", ")}
-                                  → ${b.name} →
-                                  ${devices.join(", ") || "Unassigned"}</small
-                                >`;
-                              })}
-                          </div>`,
-                      )}<small class="row">End of results</small>
-                  </div>`
-                : nothing
-            }`
+            </div>`
         : nothing
     }`;
 }
@@ -1426,7 +1401,7 @@ function assignments() {
                       revision: a.revision,
                     };
                     assignment = {};
-                    window.scrollTo(0, 0);
+                    scrollToTop();
                   })}
                 >
                   Edit draft
@@ -1438,7 +1413,7 @@ function assignments() {
             @click=${() => {
               deployment = { rule: a };
               draw();
-              window.scrollTo(0, 0);
+              scrollToTop();
             }}
           >
             ${a.live ? "Change or pause" : "Deploy"}

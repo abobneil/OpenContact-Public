@@ -10,11 +10,11 @@ On a Linux x86-64 host with systemd, Docker Engine, Compose v2, Python 3 and sud
 
 Use the account that manages Docker, in the directory from which you normally run `docker compose ps`. Check both containers are healthy. Keep a tested off-host backup of the database, deployment files, original application key and connector credentials. Allow disk space for the new images and a complete database snapshot. Schedule a short maintenance window.
 
-If web updates are already enabled, skip to [Install a release](#install-a-release). Otherwise, the installer upgrades **0.4.0 or 0.5.0 to 0.6.0** or enables the service on **0.6.0**. Run each command only if the previous one succeeds. The installer invokes sudo to install and enable a systemd unit. Run Python as your normal Docker user.
+If web updates are already enabled, skip to [Install a release](#install-a-release). Otherwise, the installer upgrades **0.4.0, 0.5.0 or 0.6.0 to 0.6.1** or enables the service on **0.6.1**. Run each command only if the previous one succeeds. The installer invokes sudo to install and enable a systemd unit. Run Python as your normal Docker user.
 
 ```sh
-curl -fsSL 'https://github.com/abobneil/OpenContact-Public/releases/download/v0.6.0/web-updates.py?download=1' -o web-updates.py
-echo 'a0b8fa21115132df0fc9ddfbd9e9c4acd468813f33a9f83529007581e6276952  web-updates.py' | sha256sum -c -
+curl -fsSL 'https://github.com/abobneil/OpenContact-Public/releases/download/v0.6.1/web-updates.py?download=1' -o web-updates.py
+echo 'fd187c2d65e94f364cf5e2452dca116133ad8694f8a123b6813fec199b9644d0  web-updates.py' | sha256sum -c -
 python3 -I web-updates.py install
 docker compose ps
 docker compose exec -T app node scripts/check-tunnel.js
@@ -79,7 +79,7 @@ docker compose ps
 docker compose exec -T app node scripts/check-tunnel.js
 ```
 
-Check **Operations** for the expected books and devices. The default tags follow stable releases (`latest` and `postgres-17`). Compose can also refresh `latest` on `up`. To control precisely when versions change, put both `OPENCONTACT_VERSION=0.6.0` and `OPENCONTACT_DB_TAG=postgres-17-0.6.0` in `.env` and change them together for the next release. Plain stop/start reuses the installed containers.
+Check **Operations** for the expected books and devices. The default tags follow stable releases (`latest` and `postgres-17`). Compose can also refresh `latest` on `up`. To control precisely when versions change, put both `OPENCONTACT_VERSION=0.6.1` and `OPENCONTACT_DB_TAG=postgres-17-0.6.1` in `.env` and change them together for the next release. Plain stop/start reuses the installed containers.
 
 The server checks GitHub's public releases API at startup and, when the admin console is used, at most daily per process. GitHub sees the server's network address. The check sends no configuration, contacts or tenant identifiers. A newer stable release appears in **Operations**. Checks never install software or block startup. Set `OC_UPDATE_CHECK=0` in `.env` and recreate the app to disable them.
 
@@ -98,7 +98,7 @@ Snapshots live in the separate `upgrade_backups` volume, encrypted with a key de
 ## Recover the prior release
 
 1. Stop the app with `docker compose stop app`. Keep the original volumes and a backup of current data. Restoration discards changes since the snapshot. Record any device changes that need reconciliation.
-2. Use the **upgrading image** to list snapshots, then export the matching file in a private directory on encrypted storage. A filename beginning with `before-0.6.0-` contains the database from **before** 0.6.0. Select the correct timestamp if there were repeated attempts. Use the original key. Check every exit status and discard any partial output.
+2. Use the **upgrading image** to list snapshots, then export the matching file in a private directory on encrypted storage. A filename beginning with `before-0.6.1-` contains the database from **before** 0.6.1. Select the correct timestamp if there were repeated attempts. Use the original key. Check every exit status and discard any partial output.
 
 ```sh
 docker compose run --pull never --rm --no-deps -T app node server/backup.js list

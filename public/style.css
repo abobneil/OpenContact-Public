@@ -1,4 +1,5 @@
 :root {
+  --gutter: clamp(14px, 4vw, 96px);
   --ink: #20242b;
   --quiet: #606975;
   --line: #dfe3e8;
@@ -33,9 +34,19 @@ body {
   background: var(--bg);
   color: var(--ink);
   font:
-    14px/1.55 system-ui,
+    clamp(14px, 11px + 0.25vw, 17px)/1.55 system-ui,
     sans-serif;
   font-variant-numeric: tabular-nums;
+}
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+.page {
+  flex: 1;
+  overflow: auto;
 }
 header,
 nav {
@@ -45,8 +56,8 @@ nav {
 .wrap,
 main,
 footer {
-  width: min(1120px, 92%);
-  margin: auto;
+  width: calc(100% - 2 * var(--gutter));
+  margin-inline: auto;
 }
 .wrap,
 .line,
@@ -62,7 +73,7 @@ header .wrap {
   padding: 15px 0;
 }
 .brand {
-  font-size: 18px;
+  font-size: 1.28em;
   letter-spacing: -0.6px;
   font-weight: 680;
   gap: 9px;
@@ -106,17 +117,22 @@ nav a:hover {
   color: var(--ink);
 }
 main {
-  min-height: 60vh;
-  padding: 36px 0 50px;
+  padding: clamp(20px, 3.5vh, 48px) 0;
 }
 main.narrow {
   max-width: 780px;
 }
+main > :last-child {
+  margin-bottom: 0;
+}
 footer {
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   justify-content: space-between;
   border-top: 1px solid var(--line);
-  padding: 18px 0 28px;
+  padding: 1em 0 max(1em, env(safe-area-inset-bottom));
 }
 p,
 small,
@@ -131,7 +147,7 @@ p {
 }
 small {
   display: block;
-  font-size: 12px;
+  font-size: clamp(12px, 9px + 0.25vw, 15px);
 }
 h1,
 h2,
@@ -140,15 +156,15 @@ h3 {
   line-height: 1.25;
 }
 h1 {
-  font-size: 28px;
+  font-size: 2em;
   letter-spacing: -1px;
 }
 h2 {
-  font-size: 18px;
+  font-size: 1.28em;
   letter-spacing: -0.4px;
 }
 h3 {
-  font-size: 15px;
+  font-size: 1.07em;
 }
 h1 + p {
   margin: 9px 0 22px;
@@ -187,17 +203,20 @@ section {
 }
 .columns {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-bottom: 28px;
 }
 .columns > div {
-  padding: 19px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 1.35em;
 }
 .columns > div + div {
   border-left: 1px solid var(--line);
 }
 .metric {
-  font-size: 25px;
+  font-size: 1.8em;
   display: block;
   letter-spacing: -0.7px;
 }
@@ -241,7 +260,7 @@ button,
   border: 1px solid var(--line);
   border-radius: 7px;
   padding: 9px 14px;
-  font-size: 13px;
+  font-size: clamp(13px, 10px + 0.25vw, 16px);
   font-weight: 580;
   line-height: 1.35;
   cursor: pointer;
@@ -340,18 +359,44 @@ main #busy {
     opacity: 0.3;
   }
 }
-@media (max-width: 680px) {
-  .wrap,
-  main,
+@media (max-height: 820px) {
+  header .wrap,
   footer {
-    width: 92%;
+    padding-block: 9px;
+  }
+  footer {
+    padding-bottom: max(9px, env(safe-area-inset-bottom));
+  }
+  main {
+    padding-block: 18px;
   }
   .columns {
-    grid-template-columns: 1fr;
+    margin-bottom: 18px;
   }
-  .columns > div + div {
-    border-left: none;
-    border-top: 1px solid var(--line);
+  .columns > div,
+  .row {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 680px) {
+  nav .wrap {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0;
+  }
+  nav a {
+    padding: 9px 0;
+    text-align: center;
+    font-size: clamp(12px, 3.4vw, 14px);
+    white-space: normal;
+  }
+  .columns > div {
+    padding: 12px clamp(6px, 2.4vw, 14px);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+  footer {
+    font-size: 12px;
   }
   section,
   .row {
@@ -375,17 +420,46 @@ main #busy {
   .row > div:first-child {
     min-width: 100%;
   }
-  main {
-    padding: 22px 0 34px;
+}
+@media (max-width: 375px) {
+  .brand {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .brand .mark {
+    width: 26px;
+    height: 26px;
+    font-size: 16px;
+  }
+  header button,
+  .line button {
+    font-size: 12px;
+    padding-inline: 6px;
+  }
+  h1 {
+    font-size: 20px;
   }
 }
 .health-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+  margin-bottom: 18px;
 }
 .health-grid .panel {
-  padding: 16px;
+  padding: 1.15em;
+  margin-bottom: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 960px) {
+  .health-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .health-grid {
+    grid-template-columns: 1fr;
+  }
 }
 .health-grid h3 {
   display: flex;
@@ -552,4 +626,4 @@ section {
   font-size: 0.92em;
   user-select: all;
 }
-.cert .inset { margin-top: 15px; }
+.cert .inset { margin-top: 15px; white-space: normal; }

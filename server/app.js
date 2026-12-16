@@ -118,7 +118,13 @@ export function createApp(db, config, services = providers) {
     if (error.status === 500)
       console.error("Server error", err.name, err.code || "");
     if (req.path === "/auth/callback") return res.redirect("/?signin=failed");
-    res.status(error.status).json({ error: error.message });
+    // Proxies can replace 502 bodies. Keep actionable Microsoft failures visible
+    // during certificate changes, including the initial administrator check.
+    const certificateFailure =
+      error.status === 502 && /^\/api\/certificate\//i.test(req.path);
+    res
+      .status(certificateFailure ? 422 : error.status)
+      .json({ error: error.message });
   });
   return { app, refresh, fleet, start };
 }

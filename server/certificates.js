@@ -4,7 +4,7 @@ import { audit, one } from "./db.js";
 import { Problem } from "./config.js";
 import { fingerprint } from "./certificate-graph.js";
 import { newRegistration } from "./registration.js";
-import { beginLogin } from "./providers.js";
+import { beginLogin, EntraTokenError } from "./providers.js";
 import { integration, saveIntegration } from "./integrations.js";
 
 const changed = () =>
@@ -202,12 +202,37 @@ export function certificateRoutes(app, db, config, services) {
   });
   app.post(path + "/verify", async (req, res) => {
     const next = replacement(await active(), req.body.id);
+    // A failed prerequisite must not create a sign-in flow or replay addKey.
+    let graph;
     try {
-      await (await services.graphClient(next)).check();
-    } catch {
+      graph = await services.graphClient(next);
+    } catch (e) {
+      const rejected = e instanceof EntraTokenError && e.invalidClient;
+      const detail = e instanceof Problem ? e.message + " " : "";
+      const hint = rejected
+        ? "Check that the replacement thumbprint is in Entra. Wait a few minutes, then choose Verify and sign in again."
+        : "Check the Microsoft connection and retry verification.";
+      return res.status(422).json({
+        error:
+          "Could not authenticate with the replacement certificate. " +
+          detail +
+          hint +
+          " The active certificate is unchanged.",
+        retryVerification: rejected,
+      });
+    }
+    try {
+      await graph.check();
+    } catch (e) {
+      const detail =
+        e instanceof Problem
+          ? e.message
+          : "Check directory access and retry verification.";
       throw new Problem(
-        "Entra has not verified the new certificate. Check its thumbprint, allow time for propagation and try again. Your active certificate is unchanged.",
-        502,
+        "Entra accepted the replacement certificate, but the Microsoft Graph directory check failed. " +
+          detail +
+          " The active certificate is unchanged.",
+        422,
       );
     }
     const { flow, url } = beginLogin(next, config.callback);

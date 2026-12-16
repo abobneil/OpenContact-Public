@@ -12,6 +12,23 @@ const graph = "https://graph.microsoft.com/v1.0";
 const issuer = (reg) => "https://login.microsoftonline.com/" + reg.tenant;
 const keys = new Map();
 
+// Never return Microsoft's free-form error description, tokens or request data.
+export class EntraTokenError extends Problem {
+  constructor(status, data) {
+    const code = data?.error_codes?.[0];
+    const diagnostic =
+      Number.isSafeInteger(code) && code > 0 ? " (AADSTS" + code + ")" : "";
+    super(
+      "Microsoft Entra ID rejected the token request with HTTP " +
+        status +
+        diagnostic +
+        ".",
+      502,
+    );
+    this.invalidClient = data?.error === "invalid_client";
+  }
+}
+
 async function request(url, opts, service) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let response;
@@ -22,8 +39,16 @@ async function request(url, opts, service) {
         signal: AbortSignal.timeout(15000),
       });
       if (response.ok) return await readJson(response);
+      if (
+        service === "Microsoft Entra ID" &&
+        [400, 401].includes(response.status)
+      ) {
+        const data = await readJson(response, 32 * 1024).catch(() => null);
+        throw new EntraTokenError(response.status, data);
+      }
       await response.body?.cancel();
-    } catch {
+    } catch (e) {
+      if (e instanceof EntraTokenError) throw e;
       throw new Problem(
         service +
           " did not return a valid response. Check the network and configuration.",
@@ -293,6 +318,11 @@ async function graphToken(reg) {
     grant_type: "client_credentials",
     scope: "https://graph.microsoft.com/.default",
   });
+  if (typeof result.access_token !== "string" || !result.access_token)
+    throw new Problem(
+      "Entra did not return a Microsoft Graph access token.",
+      502,
+    );
   return result.access_token;
 }
 async function graphClient(reg) {

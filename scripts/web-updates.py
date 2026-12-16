@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.request
 
-BOOTSTRAP = "0.6.0"
+BOOTSTRAP = "0.6.1"
 REPO = "abobneil/OpenContact-Public"
 IMAGE = "ghcr.io/abobneil/opencontact"
 OVERRIDE = Path("compose.web-updates.yaml")

@@ -116,6 +116,16 @@ export function auth(app, db, config, services) {
         try {
           await requireAccess(reg, req.session.actor);
         } catch (e) {
+          if (
+            e instanceof Problem &&
+            e.status === 502 &&
+            /^\/api\/certificate\//i.test(req.path)
+          )
+            throw new Problem(
+              "Could not verify administrator access with the active certificate. " +
+                e.message,
+              422,
+            );
           if (e.status !== 403) throw e;
           await db.query("DELETE FROM sessions WHERE id=$1", [req.session.id]);
           req.session = null;

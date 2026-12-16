@@ -1,5 +1,6 @@
 name: Publish OpenContact
 on:
+  workflow_dispatch:
   push:
     tags: ['v*']
 permissions:
@@ -24,10 +25,17 @@ jobs:
         run: |
           version=$(node -p 'require("./package.json").version')
           [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-          test "$GITHUB_REF_NAME" = "v$version"
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          if [[ $GITHUB_EVENT_NAME == workflow_dispatch ]]; then
+            test "$GITHUB_REF" = refs/heads/main
+          else
+            test "$GITHUB_REF_NAME" = "v$version"
+          fi
+          git merge-base --is-ancestor "refs/tags/v$version" origin/main
+          git diff --exit-code "refs/tags/v$version" origin/main -- . ':(exclude).github/workflows'
+          git checkout --detach "refs/tags/v$version"
+          echo "REVISION=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           previous=$(git tag --list 'v[0-9]*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
-          test "$previous" = "$GITHUB_REF_NAME"
+          test "$previous" = "v$version"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Build and test both images before publishing
         run: |
@@ -40,7 +48,7 @@ jobs:
             fi
             docker build --pull -f "$recipe" -t "$IMAGE:$tag" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --label "org.opencontainers.image.revision=$REVISION" \
               --label "org.opencontainers.image.version=$VERSION" .
           done
           bash scripts/verify-release.sh
@@ -49,6 +57,10 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "This version has already been released. Choose a new version."
+            exit 1
+          fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
           docker push "$IMAGE:postgres-17-$VERSION"
@@ -61,6 +73,6 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+          gh release create "v$VERSION" --verify-tag --latest \
             --title "OpenContact $VERSION" --notes-file docs/RELEASE.md \
             dist/*.tar.gz dist/*.sha256 compose.registry.yaml

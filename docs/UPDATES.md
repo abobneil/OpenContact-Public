@@ -13,7 +13,7 @@ Use the account that manages Docker, in the directory from which you normally ru
 The following installer is for **0.4.0 → 0.5.0** or enabling the service on **0.5.0**. Run each command only if the previous one succeeds. The installer invokes sudo to install and enable a systemd unit. Run Python as your normal Docker user.
 
 ```sh
-curl -fsSL https://github.com/abobneil/OpenContact-Public/releases/download/v0.5.0/web-updates.py -o web-updates.py
+curl -fsSL 'https://github.com/abobneil/OpenContact-Public/releases/download/v0.5.0/web-updates.py?download=1' -o web-updates.py
 echo 'a186d22063e6f203d21bec7637e38363244cd768b3bf676aef38389d0fc209df  web-updates.py' | sha256sum -c -
 python3 -I web-updates.py install
 docker compose ps

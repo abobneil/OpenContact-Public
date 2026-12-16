@@ -1,6 +1,7 @@
 import { version } from "../package.json";
 import { connectSetup } from "./entra.js";
 import { html, render, nothing } from "lit-html";
+import { repeat } from "lit-html/directives/repeat.js";
 
 const assetQuery = document.currentScript?.src
   ? new URL(document.currentScript.src).search
@@ -144,6 +145,7 @@ const link = (page) =>
   html`<a
     href="#${page}"
     class=${view === page ? "on" : ""}
+    aria-current=${view === page ? "page" : nothing}
     @click=${(e) => {
       e.preventDefault();
       go(page);
@@ -169,6 +171,7 @@ function draw() {
       <header>
         <div class="wrap">
           <div class="brand"><span class="mark">O</span>OpenContact</div>
+          ${admin ? html`<nav aria-label="Main">${nav.map(link)}</nav>` : nothing}
           <button @click=${toggle} aria-label="Switch color theme">
             ${theme === "dark" ? "☀ Light" : "☾ Dark"}
           </button>
@@ -186,9 +189,8 @@ function draw() {
           }
         </div>
       </header>
-      ${admin ? html`<nav><div class="wrap">${nav.map(link)}</div></nav>` : nothing}
       <main
-        class=${admin ? "" : "narrow"}
+        class=${admin ? "" : session.kind === "setup" ? "narrow" : "sign-in"}
         aria-busy=${busy}
       >
         ${busy ? html`<div id="busy" role="status" aria-label="Working"></div>` : nothing}
@@ -1086,7 +1088,7 @@ const details = (c) =>
     .filter(Boolean)
     .join(" · ");
 const people = (list) =>
-  html`<div class="scroll">
+  html`<div class="scroll people">
     ${list.map(
       (c) =>
         html`<div class="row">
@@ -1152,7 +1154,7 @@ function operations() {
           </section>`
         : nothing
     }
-    ${statusPanel()}
+    ${data.incidents?.map((i) => html`<div class="notice"><b>${i.kind} · ${i.count}</b><small>Since ${when(i.opened)} · ${i.error ? "Email failed, retry scheduled" : i.sent ? "Email sent" : "No email delivered yet"}</small></div>`)}
     ${pending.map(
       (b) =>
         html`<section>
@@ -1160,26 +1162,25 @@ function operations() {
           ${b.error ? html`<p class="error">${b.error}</p>` : nothing}${b.review ? review(b) : nothing}
         </section>`,
     )}
-    ${
-      data.books.length
-        ? html`<div class="line">
-              <h2>Directory activity</h2>
-              <small>Automatic refresh every 15 minutes</small>
+    <div class="overview">
+      ${healthPanel()}
+      ${data.books.length || data.devices?.length ? html`<div class="overview-side">
+        ${data.books.length ? html`<div class="panel">
+          <div class="panel-title">
+            <h2>Directory activity</h2>
+            <small>Refreshes every 15 minutes</small>
+          </div>
+          ${data.books.map((b) => html`<div class="row">
+            <div>
+              <b>${b.name}</b>
+              <small>Last published ${when(b.refreshed)}</small>
             </div>
-            <div class="panel">
-              ${data.books.map(
-                (b) =>
-                  html`<div class="row">
-                    <div>
-                      <b>${b.name}</b
-                      ><small>Last published ${when(b.refreshed)}</small>
-                    </div>
-                    <span>${b.contacts.length} people</span>
-                  </div>`,
-              )}
-            </div>`
-        : nothing
-    }`;
+            <span>${b.contacts.length} people</span>
+          </div>`)}
+        </div>` : nothing}
+        ${deliveryPanel(data.devices || [])}
+      </div>` : nothing}
+    </div>`;
 }
 function review(b) {
   const r = b.review,
@@ -1223,6 +1224,7 @@ const startBook = (book) =>
       ids: book?.groups.map((g) => g.id) || [],
     };
     filter = "";
+    scrollToTop();
   });
 function books() {
   if (edit)
@@ -1265,9 +1267,10 @@ function books() {
               </div>
             </section>`
           : html` <section>
-              <form
+              <form class="book-editor"
                 @submit=${action(async () => {
                   preview = await api("books", edit);
+                  scrollToTop();
                 })}
               >
                 <label
@@ -1287,7 +1290,7 @@ function books() {
                       draw();
                     }}
                 /></label>
-                <div class="panel scroll">
+                <div class="panel scroll group-picker">
                   ${groups
                     .filter((g) =>
                       g.name.toLowerCase().includes(filter.toLowerCase()),
@@ -1330,47 +1333,52 @@ function books() {
     <p>
       Each book combines one or more Entra groups. New books start unassigned.
     </p>
-    ${data.books.map(
-      (b) =>
-        html`<section>
-          <div class="line">
-            <div>
-              <h2>${b.name}</h2>
-              <small>${b.groups.map((g) => g.name).join(", ")}</small>
+    <div class="book-list">
+      ${data.books.map(
+        (b) =>
+          html`<section class="book">
+            <div class="line">
+              <div class="grow">
+                <h2>${b.name}</h2>
+                <small>${b.groups.map((g) => g.name).join(", ")}</small>
+              </div>
+              <div class="actions">
+                <button ?disabled=${!!b.review} @click=${startBook(b)}>
+                  Edit sources
+                </button>
+                <button
+                  class="danger"
+                  ?disabled=${data.assignments.some((a) => a.book === b.id)}
+                  @click=${action(async () => {
+                    if (
+                      !window.confirm(
+                        "Delete " +
+                          b.name +
+                          " and its saved directory? Entra records will remain unchanged.",
+                      )
+                    )
+                      return;
+                    await api("books/delete", { id: b.id, version: b.version });
+                    await load();
+                  })}
+                >
+                  Delete
+                </button>
+              </div>
             </div>
-            <button ?disabled=${!!b.review} @click=${startBook(b)}>
-              Edit sources
-            </button>
-            <button
-              class="danger"
-              ?disabled=${data.assignments.some((a) => a.book === b.id)}
-              @click=${action(async () => {
-                if (
-                  !window.confirm(
-                    "Delete " +
-                      b.name +
-                      " and its saved directory? Entra records will remain unchanged.",
-                  )
-                )
-                  return;
-                await api("books/delete", { id: b.id, version: b.version });
-                await load();
-              })}
-            >
-              Delete
-            </button>
-          </div>
-          <details>
-            <summary>${b.contacts.length} contacts</summary>
-            ${people(b.contacts)}
-          </details>
-        </section>`,
-    )}`;
+            <details>
+              <summary>${b.contacts.length} contacts</summary>
+              ${people(b.contacts)}
+            </details>
+          </section>`,
+      )}
+    </div>`;
 }
 const previewAssignment = (body) =>
   action(async (fields) => {
     assignment = body || (previous ? { ...fields, previous } : fields);
     preview = await api("assignments", assignment);
+    scrollToTop();
   });
 function assignments() {
   if (deployment) return deploymentPanel();
@@ -1392,11 +1400,7 @@ function assignments() {
           : nothing
       }
     </div>
-    <div class="notice">
-      Preview Jamf devices before saving a draft. Saving a draft does not change
-      any devices. Use Deploy to choose one pilot device or enable group
-      delivery. Live assignments refresh every five minutes.
-    </div>
+    <p class="assignment-help">Drafts leave devices unchanged. Deploy to one pilot or a group. Live assignments refresh every five minutes.</p>
     ${!data.jamf ? html`<button @click=${() => go("Settings")}>Connect Jamf Pro</button>` : !data.books.length ? html`<button @click=${() => go("Address books")}>Create an address book first</button>` : nothing}
     ${
       assignment
@@ -1431,7 +1435,7 @@ function assignments() {
               </div>
             </section>`
           : html` <section>
-              <form @submit=${previewAssignment()}>
+              <form class="assignment-editor" @submit=${previewAssignment()}>
                 <label
                   >Address book and Entra sources<select required name="book">
                     ${data.books.map((b) => html`<option value=${b.id} ?selected=${previous?.book === b.id}>${source(b)}</option>`)}
@@ -1451,59 +1455,61 @@ function assignments() {
             </section>`
         : nothing
     }
-    ${data.assignments.map(
-      (a) =>
-        html`<section class="line">
-          <div>
-            <b>${find(a.book).name} → ${a.name}</b
-            ><small
-              >Entra ·
-              ${find(a.book)
-                .groups.map((g) => g.name)
-                .join(", ")}</small
-            ><small>${a.devices.length} devices · ${when(a.checked)}</small>
-          </div>
-          <span class="pill"
-            >${a.live ? (a.pilot ? "Pilot #" + a.pilot : "Live group") : "Draft"}</span
-          >
-          ${a.failure ? html`<span class="error">${a.failure}</span>` : nothing}
-          ${
-            !a.live
-              ? html`<button
-                  ?disabled=${!!assignment}
-                  @click=${action(async () => {
-                    targets = await api("targets");
-                    previous = {
-                      book: a.book,
-                      target: a.target,
-                      revision: a.revision,
-                    };
-                    assignment = {};
-                    scrollToTop();
-                  })}
-                >
-                  Edit draft
-                </button>`
-              : nothing
-          }
-          <button
-            ?disabled=${!!assignment}
-            @click=${() => {
-              deployment = { rule: a };
-              draw();
-              scrollToTop();
-            }}
-          >
-            ${a.live ? "Change or pause" : "Deploy"}
-          </button>
-          <button
-            ?disabled=${!!assignment || a.live}
-            @click=${previewAssignment({ book: a.book, target: a.target, remove: true })}
-          >
-            Remove
-          </button>
-        </section>`,
-    )}`;
+    ${data.assignments.length ? html`<div class="panel assignment-list">
+      <div class="record column-head" aria-hidden="true">
+        <span>Address book</span><span>Jamf group</span><span>Last checked</span><span>Status</span><span>Actions</span>
+      </div>
+      ${data.assignments.map(
+        (a) =>
+          html`<div class="record">
+            <div>
+              <span class="field-label">Address book</span><b>${find(a.book).name}</b>
+              <small>Entra · ${find(a.book).groups.map((g) => g.name).join(", ")}</small>
+            </div>
+            <div><span class="field-label">Jamf group</span><b>${a.name}</b><small>${a.devices.length} devices</small></div>
+            <span class="muted"><span class="field-label">Last checked</span>${when(a.checked)}</span>
+            <span class=${a.live ? "pill" : "pill neutral"}>${a.live ? (a.pilot ? "Pilot #" + a.pilot : "Live group") : "Draft"}</span>
+            <div class="actions">
+              ${
+                !a.live
+                  ? html`<button
+                      ?disabled=${!!assignment}
+                      @click=${action(async () => {
+                        targets = await api("targets");
+                        previous = {
+                          book: a.book,
+                          target: a.target,
+                          revision: a.revision,
+                        };
+                        assignment = {};
+                        scrollToTop();
+                      })}
+                    >
+                      Edit draft
+                    </button>`
+                  : nothing
+              }
+              <button
+                ?disabled=${!!assignment}
+                @click=${() => {
+                  deployment = { rule: a };
+                  draw();
+                  scrollToTop();
+                }}
+              >
+                ${a.live ? "Change or pause" : "Deploy"}
+              </button>
+              <button
+                ?disabled=${!!assignment || a.live}
+                @click=${previewAssignment({ book: a.book, target: a.target, remove: true })}
+              >
+                Remove
+              </button>
+            </div>
+            ${a.failure ? html`<span class="error">${a.failure}</span>` : nothing}
+          </div>`,
+      )}
+    </div>` : nothing}`;
 }
 function deviceRules(d) {
   return data.assignments.filter(
@@ -1568,44 +1574,42 @@ function devices() {
         </button>
       </div>
     </div>
-    <p>
-      Each phone or tablet gets one managed address book. Jamf inventory and the
-      last CardDAV request are tracked separately.
-    </p>
-    <label
-      >Search by device, ID or status<input
-        type="search"
-        .value=${filter}
-        placeholder="Find a managed device"
-        @input=${(e) => {
-          filter = e.target.value;
-          draw();
-        }}
-    /></label>
+    <div class="device-tools">
+      <label>
+        <span class="visually-hidden">Search by device, ID or status</span>
+        <input
+          type="search"
+          .value=${filter}
+          placeholder="Find a managed device"
+          aria-describedby="device-hint"
+          @input=${(e) => {
+            filter = e.target.value;
+            draw();
+          }}
+        />
+      </label>
+      <small id="device-hint">Search by name, Jamf ID or status</small>
+      <span role="status">${list.length} of ${data.devices?.length || 0} devices</span>
+    </div>
     ${
       list.length
-        ? html`<div class="panel">
-            ${list.map((d) => {
+        ? html`<div class="panel device-list">
+            <div class="device-head column-head" aria-hidden="true">
+              <span>Device</span><span>Jamf ID</span><span>Profile status</span><span>Last inventory</span><span>Last CardDAV read</span>
+            </div>
+            ${repeat(list, (d) => d.id, (d) => {
               const grants = deviceRules(d);
               const label = deviceLabel(d);
               return html`<details class="device">
                 <summary>
-                  <span class="device-name"
-                    >${d.name} <small>Jamf #${d.id}</small></span
-                  ><span
-                    class="pill ${d.error || d.blocked || label === "Suspended" ? "issue" : ""}"
-                    >${label}</span
-                  ><span class="muted"
-                    >Last read ·
-                    ${d.last_read ? when(d.last_read) : "Never"}</span
-                  >
+                  <span class="device-name">${d.name}</span>
+                  <span class="device-id"><span class="field-label">Jamf ID</span>#${d.id}</span>
+                  <span class="pill ${d.error || d.blocked || label === "Suspended" ? "issue" : ""}">${label}</span>
+                  <span class="muted inventory"><span class="field-label">Last inventory</span>${d.observed ? when(d.observed) : "Unconfirmed"}</span>
+                  <span class="muted read"><span class="field-label">Last CardDAV read</span>${d.last_read ? when(d.last_read) : "Never"}</span>
                 </summary>
                 ${d.error ? html`<p class="error">${d.error} · Retry ${when(d.retry_at)}</p>` : nothing}
-                <p>
-                  Profile ${d.profile ? "#" + d.profile : "pending or absent"} ·
-                  Inventory
-                  ${d.observed ? when(d.observed) : "not yet confirmed"}
-                </p>
+                <p>Profile ${d.profile ? "#" + d.profile : "pending or absent"}</p>
                 <h3>Assignment paths</h3>
                 ${
                   grants.length
@@ -1647,88 +1651,69 @@ function devices() {
             <h2>
               ${filter ? "No matching devices" : "No deployed devices yet"}
             </h2>
-            <p>
-              Start by assigning a book to a Jamf group and selecting a pilot.
-            </p>
-            <button @click=${() => go("Assignments")}>Open assignments</button>
+            ${filter ? html`<button @click=${() => { filter = ""; draw(); }}>Clear search</button>`
+              : html`<p>Start by assigning a book to a Jamf group and selecting a pilot.</p>
+                  <button @click=${() => go("Assignments")}>Open assignments</button>`}
           </section>`
     }`;
 }
-function statusPanel() {
-  const items = data.devices || [],
-    issues = items.filter(
-      (d) =>
-        d.error ||
-        d.state === "removing" ||
-        (!d.eligible && !d.blocked && d.state !== "inactive"),
-    );
-  return html`${data.incidents?.map((i) => html`<div class="notice"><b>${i.kind} · ${i.count}</b><small>Since ${when(i.opened)} · ${i.error ? "Email failed, retry scheduled" : i.sent ? "Email sent" : "No email delivered yet"}</small></div>`)}
-  ${
-    data.tasks?.length
-      ? html`<div class="line">
-            <h2>System health</h2>
-            <button @click=${action(load)}>Reload status</button>
-          </div>
-          <div class="health-grid">
-            ${data.tasks
-              .filter((t) => t.name !== "Maintenance")
-              .map(
-                (t) =>
-                  html`<div class="panel">
-                    <h3>
-                      <i class="dot ${t.error ? "bad" : ""}"></i>${t.name}
-                    </h3>
-                    <small
-                      >${t.success ? "Last run · " + when(t.success) : "Awaiting first success"}</small
-                    >
-                    <small
-                      >Next check ·
-                      ${when(new Date(t.attempted).getTime() + { Alerts: 60, Directory: 900, Jamf: 300, Profiles: 10 }[t.name] * 1000)}</small
-                    >
-                    ${t.error ? html`<small class="error">${t.error}</small>` : nothing}
-                  </div>`,
-              )}
-          </div>`
-      : nothing
-  }
-  ${
-    items.length
-      ? html`<div class="panel row">
-          <div>
-            <b
-              >${items.filter((d) => d.state === "installed" && d.eligible).length}
-              installed · ${items.filter((d) => d.state === "requested").length}
-              awaiting inventory</b
-            ><small
-              >${issues.length} pending removal, stale or failed ·
-              ${items.filter((d) => d.blocked).length} blocked</small
-            >
-          </div>
-          <button @click=${() => go("Devices")}>View devices</button>
-        </div>`
-      : nothing
-  }`;
+function healthPanel() {
+  const tasks = data.tasks?.filter((task) => task.name !== "Maintenance");
+  if (!tasks?.length) return nothing;
+  const seconds = { Alerts: 60, Directory: 900, Jamf: 300, Profiles: 10 };
+  return html`<div class="panel health">
+    <div class="panel-title">
+      <h2>System health</h2>
+      <button @click=${action(load)}>Reload status</button>
+    </div>
+    <div class="health-row column-head" aria-hidden="true">
+      <span>Service</span><span>Last success</span><span>Next check</span>
+    </div>
+    ${tasks.map((task) => {
+      const next = task.attempted && new Date(task.attempted).getTime() + seconds[task.name] * 1000;
+      return html`<div class="health-row">
+        <b><i class="dot ${task.error ? "bad" : ""}"></i>${task.name}</b>
+        <span><span class="field-label">Last success</span>${task.success ? when(task.success) : "Awaiting first success"}</span>
+        <span><span class="field-label">Next check</span>${Number.isFinite(next) ? when(next) : "Pending"}</span>
+        ${task.error ? html`<small class="error">${task.error}</small>` : nothing}
+      </div>`;
+    })}
+  </div>`;
+}
+function deliveryPanel(items) {
+  if (!items.length) return nothing;
+  const issues = items.filter((d) => d.error || d.state === "removing" ||
+    (!d.eligible && !d.blocked && d.state !== "inactive"));
+  return html`<div class="panel">
+    <div class="panel-title">
+      <h2>Device delivery</h2>
+      <button @click=${() => go("Devices")}>View devices</button>
+    </div>
+    <dl class="delivery">
+      <div><dt>Installed</dt><dd>${items.filter((d) => d.state === "installed" && d.eligible).length}</dd></div>
+      <div><dt>Awaiting inventory</dt><dd>${items.filter((d) => d.state === "requested").length}</dd></div>
+      <div><dt>Pending removal, stale or failed</dt><dd>${issues.length}</dd></div>
+      <div><dt>Blocked</dt><dd>${items.filter((d) => d.blocked).length}</dd></div>
+    </dl>
+  </div>`;
 }
 function activity() {
   return html`<div class="line">
       <h1>Activity</h1>
       <button @click=${action(load)}>Reload activity</button>
     </div>
-    <p>
-      Most recent changes and checks. Administrator actions use the Entra object
-      ID.
-    </p>
-    <div class="panel">
-      ${(data.audit || []).map(
-        (row) =>
-          html`<div class="row">
-            <div>
-              <b>${row.action}</b><small>${row.target} · ${row.actor}</small>
-            </div>
-            <small>${when(row.at)}</small>
-          </div>`,
-      )}
-    </div>`;
+    <p>Recent changes and checks. Administrators are identified by their Entra object ID.</p>
+    ${data.audit?.length ? html`<div class="panel audit-log">
+      <div class="row column-head" aria-hidden="true">
+        <span>Time</span><span>Action</span><span>Target</span><span>Actor</span>
+      </div>
+      ${data.audit.map((row) => html`<div class="row">
+        <span class="muted">${when(row.at)}</span>
+        <b>${row.action}</b>
+        <span><span class="field-label">Target</span>${row.target}</span>
+        <span class="muted"><span class="field-label">Actor</span>${row.actor}</span>
+      </div>`)}
+    </div>` : html`<section>No activity recorded yet.</section>`}`;
 }
 let jamfMode,
   jamfAccess,
@@ -2030,8 +2015,8 @@ function alertSettings() {
   </section>`;
 }
 function chooseDeployment(a) {
-  return html`<section>
-    <h2>${data.books.find((b) => b.id === a.book).name} → ${a.name}</h2>
+  return html`<section class="pilot">
+    <h1>${data.books.find((b) => b.id === a.book).name} → ${a.name}</h1>
     <p>
       Choose a supervised iPhone or iPad for the first test. A group rollout
       automatically includes future members. Pausing withdraws this grant
@@ -2069,26 +2054,28 @@ function deploymentPanel() {
   const { rule, option, result } = deployment;
   if (!result) return chooseDeployment(rule);
   const pause = option.mode === "pause";
-  return html`<section>
-    <h2>
+  return html`<section class="deployment">
+    <h1>
       ${pause ? "Pause deployment" : option.mode === "pilot" ? "Deploy to one device" : "Deploy to the entire group"}
-    </h2>
+    </h1>
     <p>
       ${data.books.find((b) => b.id === rule.book).name} → ${rule.name} ·
       ${result.total} targeted
     </p>
     ${option.mode === "group" ? html`<div class="notice">New members of this Jamf group will also receive the directory automatically.</div>` : nothing}
+    <div class="impact">
     ${[
       ["Gain this book", result.add],
       ["Lose this book", result.remove],
       ["Blocked", result.blocked],
     ].map(
       ([label, devices]) =>
-        html`<h3>${label} · ${devices.length}</h3>
+        html`<div><h3>${label} · ${devices.length}</h3>
           <div class="scroll">
             ${devices.map((d) => html`<div class="row">${d.name} · #${d.id}</div>`)}
-          </div>`,
+          </div></div>`,
     )}
+    </div>
     <p>
       Other assignments can preserve access. Devices losing their last
       assignment have their credentials disabled and profiles withdrawn.

@@ -115,7 +115,8 @@ export function auth(app, db, config, services) {
       req.session?.kind === "admin" &&
       req.path.toLowerCase().startsWith("/api/") &&
       req.path !== "/api/logout" &&
-      Date.now() - new Date(req.session.admin_checked).getTime() >= 300000
+      (/^\/api\/updates\/install\/?$/i.test(req.path) ||
+        Date.now() - new Date(req.session.admin_checked).getTime() >= 300000)
     ) {
       const reg = await active();
       if (reg?.admin) {

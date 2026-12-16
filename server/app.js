@@ -8,6 +8,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import { ZodError } from "zod";
 import { Problem } from "./config.js";
+import { updaterRoutes } from "./updater.js";
 import { auth } from "./auth.js";
 import { providers } from "./providers.js";
 import { directoryRoutes } from "./directory.js";
@@ -92,6 +93,7 @@ export function createApp(db, config, services = providers) {
     }),
   );
   auth(app, db, config, services);
+  updaterRoutes(app, db, config, services);
   const refresh = directoryRoutes(app, db, config, services);
   const fleet = fleetRoutes(app, db, config, services);
   const start = operations(app, db, config, services, refresh, fleet);

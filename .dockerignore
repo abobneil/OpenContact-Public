@@ -39,6 +39,8 @@
 !server/backup.js
 !server/migrations.js
 !server/updates.js
+!server/updater.js
+!scripts/web-updates.py
 !server/directory.js
 !server/fleet.js
 !server/http.js

@@ -72,6 +72,7 @@ export function directoryRoutes(app, db, config, services) {
       books,
       mail: !!app.locals.mail,
       update: config.latest?.(),
+      updater: await app.locals.updaterStatus(),
       assignments,
       ...(await fleetStatus(db)),
       ...(await jamfSettings(db, config)),

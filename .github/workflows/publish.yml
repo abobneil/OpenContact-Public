@@ -63,8 +63,14 @@ jobs:
           fi
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io' EXIT
-          docker push --platform linux/amd64 "$IMAGE:postgres-17-$VERSION"
-          docker push --platform linux/amd64 "$IMAGE:$VERSION"
+          set -o pipefail
+          docker push --platform linux/amd64 "$IMAGE:postgres-17-$VERSION" | tee db-push.log
+          docker push --platform linux/amd64 "$IMAGE:$VERSION" | tee app-push.log
+          app=$(grep -Eo 'digest: sha256:[a-f0-9]{64}' app-push.log | cut -d' ' -f2)
+          db=$(grep -Eo 'digest: sha256:[a-f0-9]{64}' db-push.log | cut -d' ' -f2)
+          [[ "$app" =~ ^sha256:[a-f0-9]{64}$ && "$db" =~ ^sha256:[a-f0-9]{64}$ ]]
+          cp docs/RELEASE.md notes.md
+          printf '\n<!-- opencontact-v1 app=%s db=%s -->\n' "$app" "$db" >> notes.md
           docker tag "$IMAGE:postgres-17-$VERSION" "$IMAGE:postgres-17"
           docker tag "$IMAGE:$VERSION" "$IMAGE:latest"
           docker push --platform linux/amd64 "$IMAGE:postgres-17"
@@ -74,5 +80,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create "v$VERSION" --verify-tag --latest \
-            --title "OpenContact $VERSION" --notes-file docs/RELEASE.md \
-            dist/*.tar.gz dist/*.sha256 compose.registry.yaml
+            --title "OpenContact $VERSION" --notes-file notes.md \
+            dist/*.tar.gz dist/*.sha256 compose.registry.yaml scripts/web-updates.py

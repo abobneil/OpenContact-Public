@@ -1,3 +1,4 @@
+import { Problem } from "./config.js";
 import pkg from "../package.json" with { type: "json" };
 export const version = pkg.version;
 
@@ -15,27 +16,42 @@ export function compareVersions(a, b) {
 // The console never waits for GitHub. Do not send instance or tenant details.
 export function updateCheck(request = fetch) {
   let next = 0,
-    latest;
+    latest,
+    pending,
+    lastSuccess = 0;
   async function check() {
     try {
       const res = await request(
         "https://api.github.com/repos/abobneil/OpenContact-Public/releases/latest",
         { redirect: "error", signal: AbortSignal.timeout(5000) },
       );
-      if (!res.ok) return;
+      if (!res.ok) throw Error();
       const { tag_name, draft, prerelease } = await res.json();
-      if (draft || prerelease || !tag_name.startsWith("v")) return;
+      if (draft || prerelease || !tag_name.startsWith("v")) throw Error();
       const candidate = tag_name.slice(1);
       latest = compareVersions(candidate, version) > 0 ? candidate : undefined;
+      lastSuccess = Date.now();
+      next = lastSuccess + 86400000;
+      return latest;
     } catch {
-      // Keep the last valid result when GitHub is unavailable.
+      next = Date.now() + 900000;
+      throw new Problem(
+        "Could not check GitHub for a stable release. Try again later.",
+        502,
+      );
     }
   }
-  return () => {
-    if (Date.now() >= next) {
-      next = Date.now() + 86400000;
-      void check();
-    }
+  function refresh() {
+    if (Date.now() - lastSuccess < 15000) return Promise.resolve(latest);
+    pending ??= check().finally(() => {
+      pending = undefined;
+    });
+    return pending;
+  }
+  function current() {
+    if (Date.now() >= next) void refresh().catch(() => {});
     return latest;
-  };
+  }
+  current.refresh = refresh;
+  return current;
 }

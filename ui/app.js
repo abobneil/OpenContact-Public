@@ -7,7 +7,8 @@ const assetQuery = document.currentScript?.src
   : "";
 const root = document.getElementById("app");
 root.replaceChildren();
-let session = {},
+let starting = true,
+  session = {},
   data = {},
   view = "operations",
   busy = false,
@@ -102,10 +103,14 @@ const action = (fn) => (e) => {
 };
 async function load() {
   session = await api("session");
-  if (session.kind === "admin") data = await api("console");
+  if (session.kind === "admin") {
+    data = await api("console");
+    watchUpdate();
+  }
   else data = {};
 }
 function go(page) {
+  confirmVersion = undefined;
   jamfMode = jamfAccess = undefined;
   clearSetup();
   view = page;
@@ -138,6 +143,15 @@ const login = (test) =>
   action(async () => location.assign((await api("login", { test })).url));
 function draw() {
   document.documentElement.dataset.theme = theme;
+  if (starting) {
+    render(html`<div class="startup">
+      <span class="mark" aria-hidden="true">O</span>
+      ${error ? html`<p role="alert" class="notice error">${error}</p>
+        <button @click=${() => location.reload()}>Try again</button>`
+        : html`<strong id="busy" role="status">Loading OpenContact…</strong>`}
+    </div>`, root);
+    return;
+  }
   const admin = session.kind === "admin";
   render(
     html`<header>
@@ -629,16 +643,98 @@ function adminPicker() {
   </section>`;
 }
 
+const phases = {
+  verifying: "Verifying the latest release…",
+  pulling: "Downloading and verifying both images…",
+  restarting: "Restarting OpenContact. The database is backed up before migration.",
+  reconnecting: "Waiting for OpenContact to reconnect…",
+};
+let updateTimer, watchUntil = 0, confirmVersion, checked = false;
+function watchUpdate() {
+  if (updateTimer || !phases[data.updater?.phase]) return;
+  watchUntil ||= Date.now() + 15 * 60 * 1000;
+  updateTimer = setTimeout(async () => {
+    updateTimer = undefined;
+    if (session.kind !== "admin") return;
+    try {
+      const status = await api("updates");
+      if (status.version !== version && status.updater.phase === "complete") {
+        sessionStorage.setItem("updatedTo", status.version);
+        return location.reload();
+      }
+      data.updater = status.updater;
+    } catch {
+      if (session.kind !== "admin") return draw();
+      data.updater = { ...data.updater, phase: "reconnecting" };
+    }
+    if (Date.now() >= watchUntil && phases[data.updater.phase])
+      data.updater = { phase: "timeout" };
+    if (!phases[data.updater.phase]) watchUntil = 0;
+    draw();
+    watchUpdate();
+  }, 4000);
+}
+function updatePanel() {
+  const { phase, target } = data.updater || { phase: "offline" };
+  const working = phases[phase];
+  const latest = data.update;
+  return html`<section id="updates">
+    <div class="line">
+      <h2 class="grow">Software updates</h2>
+      <span class="pill">Installed · ${version}</span>
+    </div>
+    ${working ? html`<p role="status">${working} This page will refresh when the update finishes.</p>` : html`
+      ${phase === "failed" ? html`<p role="alert" class="notice error">Update to ${target} failed. Check the host update service log before retrying.</p>` : nothing}
+      ${phase === "timeout" ? html`<p role="alert">Update status is unknown. Refresh and check the host before retrying.</p>` : nothing}
+      ${phase === "complete" && target === version ? html`<p role="status">Successfully installed OpenContact ${target}.</p>` : nothing}
+      ${phase === "disabled" ? html`<p>Update checks are disabled on this host.</p>` : html`
+        ${phase === "offline" ? html`<p>Web installation requires the
+          <a href="https://github.com/abobneil/OpenContact-Public/blob/main/docs/UPDATES.md#web-updates" target="_blank" rel="noopener noreferrer">host update service</a>. It is unavailable on this server.</p>` : nothing}
+        ${latest ? html`<p><strong>OpenContact ${latest} is available.</strong>
+          <a href="https://github.com/abobneil/OpenContact-Public/releases/latest" target="_blank" rel="noopener noreferrer">Release notes</a></p>`
+          : checked ? html`<p role="status">You’re up to date.</p>` : nothing}
+        ${latest && confirmVersion === latest ? html`
+          <div class="inset">
+            <strong>Install OpenContact ${latest} now?</strong>
+            <p>This restarts the app and database for everyone. Contact sync will pause briefly. Confirm you have a recent off-host backup. OpenContact will also take a local encrypted database snapshot.</p>
+            <div class="actions">
+              <button ?disabled=${busy} @click=${() => { confirmVersion = undefined; draw(); }}>Cancel</button>
+              <button class="primary" ?disabled=${busy} @click=${action(async () => {
+                confirmVersion = undefined;
+                const result = await api("updates/install", { version: latest });
+                data.updater = result.updater;
+                watchUpdate();
+              })}>Confirm update</button>
+            </div>
+          </div>` : html`<div class="actions">
+            <button ?disabled=${busy} @click=${action(async () => {
+              checked = false;
+              const result = await api("updates/check", {});
+              Object.assign(data, result);
+              checked = true;
+              watchUpdate();
+            })}>Check for updates</button>
+            ${latest && ["idle", "failed", "complete"].includes(phase)
+              ? html`<button class="primary" ?disabled=${busy} @click=${() => {
+                confirmVersion = latest; draw();
+              }}>Install ${latest}</button>` : nothing}
+          </div>`}
+      `}
+    `}
+  </section>`;
+}
+
 function settings() {
   if (session.connect) return connectWizard();
   const pending = session.pending,
     reg = session.registration;
   return html`<h1>
-      ${session.kind === "setup" ? "Connect your organization" : "Integrations"}
+      ${session.kind === "setup" ? "Connect your organization" : "Settings"}
     </h1>
     <p>
-      ${session.kind === "setup" ? "Start with Microsoft Entra ID. After sign-in you can connect Jamf Pro and create your first address book." : "Manage directory access, administrator sign-in and device group inventory."}
+      ${session.kind === "setup" ? "Start with Microsoft Entra ID. After sign-in you can connect Jamf Pro and create your first address book." : "Manage software updates, directory access, administrator sign-in and device inventory."}
     </p>
+    ${session.kind === "admin" ? updatePanel() : nothing}
     ${
       reg
         ? html`<section>
@@ -825,11 +921,15 @@ function operations() {
         Refresh directory
       </button>
     </div>
-    ${data.update ? html`<div class="notice" role="status">
+    ${phases[data.updater?.phase] ? html`<div class="notice" role="status">${phases[data.updater.phase]}</div>` : data.update ? html`<div class="notice" role="status">
       <strong>OpenContact ${data.update} is available.</strong>
       You’re running ${version}.
       <a href="https://github.com/abobneil/OpenContact-Public/releases/latest"
         target="_blank" rel="noopener noreferrer">View release notes and upgrade steps</a>
+      <button @click=${() => {
+        go("Settings");
+        document.getElementById("updates")?.scrollIntoView?.();
+      }}>Manage updates</button>
     </div>` : nothing}
     <div class="columns panel">
       ${[
@@ -1904,6 +2004,11 @@ view = "Operations";
 run(async () => {
   if (token) await api("setup", { token });
   await load();
+  starting = false;
+  if (session.kind === "admin" && sessionStorage.getItem("updatedTo") === version) {
+    sessionStorage.removeItem("updatedTo");
+    message = "OpenContact " + version + " was installed successfully.";
+  }
   if (fragment.has("registered")) {
     view = "Settings";
     await api("registration/finish", {

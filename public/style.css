@@ -326,7 +326,7 @@ summary {
   cursor: pointer;
   font-weight: 550;
 }
-#busy {
+main #busy {
   position: fixed;
   top: 0;
   left: 0;
@@ -507,3 +507,36 @@ section {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.startup {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 1rem;
+}
+.startup .mark {
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  font-size: 32px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .startup .mark {
+    animation: pulse 0.9s ease-in-out infinite alternate;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #10151d;
+    --ink: #eff2f7;
+    color-scheme: dark;
+  }
+}
+#updates .actions, .notice button { margin-top: 10px; }

@@ -22,3 +22,4 @@ tunnel.json
 OpenContact*.json
 Prepare-OpenContact.ps1
 /Register-OpenContact.ps1
+compose.web-updates.yaml

@@ -1,4 +1,4 @@
-# OpenContact 0.6.1 production installation
+# OpenContact 0.6.2 production installation
 
 Use a fresh Linux x86-64 host with Docker Engine 28 or newer, Compose v2 with `--wait`, OpenSSL, tar and sha256sum. The package contains both OpenContact and PostgreSQL 17.12. No registry account or source build is needed. Use one app replica. Choose a new hostname and a dedicated production registration. Use a small pilot group to verify your deployment.
 
@@ -7,9 +7,9 @@ Use a fresh Linux x86-64 host with Docker Engine 28 or newer, Compose v2 with `-
 Compare the SHA-256 digest of the downloaded bundle against the digest supplied by its builder through a trusted channel. Checksums inside a bundle detect damage and do not authenticate the publisher.
 
 ```sh
-sha256sum -c opencontact-0.6.1-production-linux-amd64.tar.gz.sha256
-tar -xzf opencontact-0.6.1-production-linux-amd64.tar.gz
-cd opencontact-0.6.1
+sha256sum -c opencontact-0.6.2-production-linux-amd64.tar.gz.sha256
+tar -xzf opencontact-0.6.2-production-linux-amd64.tar.gz
+cd opencontact-0.6.2
 sh install.sh
 ```
 

@@ -613,17 +613,250 @@ section {
     color-scheme: dark;
   }
 }
-#updates .actions, .notice button { margin-top: 10px; }
+.notice button { margin-top: 10px; }
 
-.cert {
-  margin: 18px 0;
-  padding-top: 18px;
+.settings-title {
+  margin-bottom: 0.8em;
+}
+.settings-layout {
+  --pad: clamp(18px, 1.65vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--pad);
+}
+.connections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--pad);
+}
+.connections > section,
+.system-settings > section {
+  margin: 0;
+  padding: var(--pad);
+}
+.system-settings {
+  margin: 0;
+}
+.system-settings > section {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.system-settings > section + section,
+.cert,
+.registration {
   border-top: 1px solid var(--line);
 }
-.cert code {
+.settings-heading,
+.settings-heading h2,
+.cert-heading,
+.jamf-details,
+.endpoint,
+.registration-methods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.settings-heading {
+  margin-bottom: 1.1em;
+}
+.settings-heading h2 {
+  flex-wrap: nowrap;
+}
+.settings-heading svg {
+  flex: none;
+  width: 1.16em;
+  height: 1.16em;
+  color: var(--quiet);
+}
+.connections .settings-heading button {
+  margin-left: auto;
+}
+.system-settings .settings-heading,
+.cert-heading,
+.endpoint {
+  justify-content: space-between;
+}
+.system-settings p:last-child,
+.cert-heading p {
+  margin: 0;
+}
+.pill.neutral, .version {
+  background: var(--hover);
+  color: var(--quiet);
+}
+.version {
+  border-radius: 6px;
+  padding: 3px 9px;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+.jamf-details .settings-fields {
+  flex: 1 1 25em;
+  min-width: 0;
+}
+.settings-fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.7em 2em;
+  margin: 0;
+}
+.settings-fields dd {
+  margin: 0;
+  font-weight: 550;
+}
+.settings-fields dt,
+.thumbprint span {
+  color: var(--quiet);
+}
+.settings-fields code,
+.thumbprint code,
+.endpoint code {
+  font-weight: normal;
+  user-select: all;
+  font-size: 0.94em;
+}
+.settings-layout .check-result {
+  color: var(--ink);
+  margin-block: 0.75em;
+}
+.settings-layout .update-confirm {
+  white-space: normal;
+}
+.endpoint {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 7px 7px 14px;
+}
+.endpoint code {
+  flex: 1 1 12em;
+  min-width: 0;
+}
+.endpoint button {
+  padding: 6px 10px;
+}
+.settings-layout summary {
+  color: var(--quiet);
+  width: fit-content;
+}
+.settings-layout summary:hover {
+  color: var(--ink);
+}
+.registration {
+  padding-top: 1.1em;
+  margin-top: 1.35em;
+}
+.registration > summary,
+#carddav-settings summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+.registration > summary::-webkit-details-marker,
+#carddav-settings summary::-webkit-details-marker {
+  display: none;
+}
+.registration > summary::before,
+#carddav-settings summary::before {
+  content: "";
+  width: 0.44em;
+  height: 0.44em;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+.registration[open] > summary::before,
+#carddav-settings details[open] summary::before {
+  transform: rotate(45deg);
+}
+.registration .settings-fields,
+.registration p {
+  margin-top: 1em;
+}
+.registration-methods button[aria-pressed=true] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.registration > section {
+  margin: 1.2em 0 0;
+  border: 0;
+  border-radius: 0;
+  padding: 1.2em 0 0;
+  border-top: 1px solid var(--line);
+  box-shadow: none;
+  overflow: visible;
+}
+.cert {
+  margin-top: 1.35em;
+  padding-top: 1.25em;
+}
+.cert-heading p {
+  margin-top: 0.25em;
+}
+.thumbprint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 0.75em;
+  margin-top: 0.75em;
+  font-size: 0.95em;
+}
+.cert .inset code {
   display: block;
   overflow-wrap: anywhere;
   font-size: 0.92em;
   user-select: all;
 }
 .cert .inset { margin-top: 15px; white-space: normal; }
+
+@media (min-width: 1001px) and (max-height: 820px) {
+  .settings-layout {
+    --pad: 16px;
+  }
+  .settings-title {
+    margin-bottom: 0.55em;
+  }
+  .settings-heading {
+    margin-bottom: 0.75em;
+  }
+  .settings-fields {
+    row-gap: 0.45em;
+  }
+  .cert,
+  .registration {
+    margin-top: 1em;
+    padding-top: 0.85em;
+  }
+}
+@media (max-width: 1000px) {
+  .settings-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 600px) {
+  .settings-layout {
+    --pad: 16px;
+  }
+  .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+  .settings-fields dt:not(:first-child) {
+    margin-top: 8px;
+  }
+  .connections .settings-heading button {
+    margin-left: 0;
+  }
+  .settings-heading h2 {
+    font-size: 1.15em;
+  }
+  .settings-heading {
+    gap: 8px;
+  }
+  .thumbprint {
+    font-size: 1em;
+  }
+}

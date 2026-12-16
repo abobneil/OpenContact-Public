@@ -37,7 +37,7 @@ Already running OpenContact? **[Switch the offline installer once](docs/UPDATES.
 For a **fresh install**, download the [production archive and checksum](https://github.com/abobneil/OpenContact-Public/releases/latest). [Verify and install](docs/DEPLOY.md#1-verify-and-start) the bundle, then enable registry updates in the extracted directory. The installer includes both images so initial setup also works offline. To install directly from the registry instead, run the following in a new, private directory with Git, Docker Compose v2 and OpenSSL.
 
 ```sh
-git clone --branch v0.6.1 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+git clone --branch v0.6.2 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
 cd opencontact
 sh scripts/init.sh
 cp compose.registry.yaml compose.yaml
@@ -65,7 +65,7 @@ The app image is `ghcr.io/abobneil/opencontact:latest`. **Operations** announces
 Install Git, Bash, OpenSSL, curl, Python 3 and flock. Clone the release and choose an unused hostname.
 
 ```sh
-git clone --branch v0.6.1 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
+git clone --branch v0.6.2 --depth 1 https://github.com/abobneil/OpenContact-Public.git opencontact
 cd opencontact
 sh scripts/init.sh
 docker compose up -d --build --wait

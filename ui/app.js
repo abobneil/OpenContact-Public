@@ -86,6 +86,7 @@ function scrollToTop() {
 async function run(fn) {
   if (busy) return;
   busy = true;
+  checkResult = undefined;
   error = "";
   message = "";
   draw();
@@ -119,6 +120,7 @@ async function load() {
   else data = {};
 }
 function go(page) {
+  registrationMode = checkResult = undefined;
   confirmVersion = undefined;
   jamfMode = jamfAccess = undefined;
   clearSetup();
@@ -353,7 +355,7 @@ function guidedRegistration() {
   return html`<section>
     <div class="line">
       <span class="badge">1</span>
-      <h2>
+      <h2 class="grow">
         ${session.registration ? "Replace registration" : "Connect Microsoft Entra ID"}
       </h2>
     </div>
@@ -690,22 +692,22 @@ function updatePanel() {
   const working = phases[phase];
   const latest = data.update;
   return html`<section id="updates">
-    <div class="line">
-      <h2 class="grow">Software updates</h2>
-      <span class="pill">Installed · ${version}</span>
+    <div class="settings-heading">
+      <h2>${settingsIcon("update")}Software updates</h2>
+      <span class="version">v${version}</span>
     </div>
     ${working ? html`<p role="status">${working} This page will refresh when the update finishes.</p>` : html`
       ${phase === "failed" ? html`<p role="alert" class="notice error">Update to ${target} failed. Check the host update service log before retrying.</p>` : nothing}
       ${phase === "timeout" ? html`<p role="alert">Update status is unknown. Refresh and check the host before retrying.</p>` : nothing}
-      ${phase === "complete" && target === version ? html`<p role="status">Successfully installed OpenContact ${target}.</p>` : nothing}
       ${phase === "disabled" ? html`<p>Update checks are disabled on this host.</p>` : html`
         ${phase === "offline" ? html`<p>Web installation requires the
           <a href="https://github.com/abobneil/OpenContact-Public/blob/main/docs/UPDATES.md#web-updates" target="_blank" rel="noopener noreferrer">host update service</a>. It is unavailable on this server.</p>` : nothing}
         ${latest ? html`<p><strong>OpenContact ${latest} is available.</strong>
           <a href="https://github.com/abobneil/OpenContact-Public/releases/latest" target="_blank" rel="noopener noreferrer">Release notes</a></p>`
-          : checked ? html`<p role="status">You’re up to date.</p>` : nothing}
+          : checked ? html`<p role="status">You’re up to date.</p>`
+          : ["idle", "complete"].includes(phase) ? html`<p>Check for a new OpenContact release. You choose when to install it.</p>` : nothing}
         ${latest && confirmVersion === latest ? html`
-          <div class="inset">
+          <div class="inset update-confirm">
             <strong>Install OpenContact ${latest} now?</strong>
             <p>This restarts the app and database for everyone. Contact sync will pause briefly. Confirm you have a recent off-host backup. OpenContact will also take a local encrypted database snapshot.</p>
             <div class="actions">
@@ -777,16 +779,20 @@ function certificatePanel(reg) {
       : "Entra accepted the certificate. Verify it before switching.";
   });
   return html`<div class="cert">
-    <h3>Signing certificate</h3>
-    <p>Expires ${when(reg.expires)}<br />
-    <small>Entra thumbprint</small><code>${reg.fingerprint}</code></p>
-    ${!r ? html`
-      <p>Prepare a replacement for the same app registration. The current certificate stays active until verification succeeds.</p>
-      <button ?disabled=${busy} @click=${action(async () => {
+    <div class="cert-heading">
+      <div>
+        <h3>Signing certificate</h3>
+        <p>Expires ${when(reg.expires)}</p>
+      </div>
+      ${!r ? html`<button ?disabled=${busy} @click=${action(async () => {
         await update("start", { client: reg.client, fingerprint: reg.fingerprint });
-      })}>Rotate certificate</button>` : r.next ? html`
+      })}>Rotate certificate</button>` : nothing}
+    </div>
+    <div class="thumbprint"><span>Thumbprint</span><code>${reg.fingerprint}</code></div>
+    ${!r ? nothing : r.next ? html`
       <div class="inset">
         <h3>Replacement certificate</h3>
+        <p>The current certificate stays active until verification succeeds.</p>
         <p>Expires ${when(r.next.expires)}<br /><code>${r.next.fingerprint}</code></p>
         ${r.added ? html`<span class="pill">Added to Entra</span>` :
           r.attempted ? html`<p>Upload status is uncertain. Check the replacement thumbprint in Entra before uploading it manually.</p>` :
@@ -838,159 +844,231 @@ function certificatePanel(reg) {
   </div>`;
 }
 
+function settingsIcon(name) {
+  const paths = {
+    directory: "M12 3 2 20h20L12 3Zm0 0v11L2 20m10-6 10 6",
+    devices: "M9 18H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1M14 9h5a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2ZM16 19h1",
+    update: "M21 10a9 9 0 1 0-2 8M21 4v6h-6M12 8v8m-3-3 3 3 3-3",
+    alerts: "M6 9a6 6 0 0 1 12 0v3c0 2 1 3 2 5H4c1-2 2-3 2-5V9Zm4 11a2.5 2.5 0 0 0 4 0",
+    link: "M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-2 2m3 6a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l2-2",
+  };
+  return html`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d=${paths[name]}></path>
+  </svg>`;
+}
+
+let registrationMode, checkResult;
+function checkButton(key, label, check) {
+  return html`<button ?disabled=${busy} @click=${action(async () => {
+    const text = await check();
+    checkResult = { key, text };
+  })}>${label}</button>`;
+}
+function resultFor(key) {
+  return checkResult?.key === key
+    ? html`<p class="check-result" role="status">${checkResult.text}</p>`
+    : nothing;
+}
+
+function appRegistration(reg) {
+  const { pending } = session;
+  const method = registrationMode || (pending && (pending.guided ? "guided" : "manual"));
+  return html`<details class="registration" ?open=${!!pending || !!setupAccount}>
+    <summary>App registration</summary>
+    <dl class="settings-fields">
+      <dt>Application ID</dt><dd><code>${reg.client}</code></dd>
+      ${reg.admin ? html`<dt>Administrator ID</dt><dd><code>${reg.admin.id}</code></dd>` : nothing}
+    </dl>
+    ${reg.rotation ? html`<p>Finish certificate rotation before replacing the registration.</p>`
+      : setupAccount || pending?.proposed ? guidedRegistration()
+      : html`
+        <p>Replace the registration using guided setup or your tenant and client IDs. Activating a replacement signs out current sessions.</p>
+        <div class="registration-methods" role="group" aria-label="Replacement method">
+          <button aria-pressed=${String(method === "guided")}
+            ?disabled=${busy} @click=${() => { registrationMode = "guided"; draw(); }}>Guided setup</button>
+          <button aria-pressed=${String(method === "manual")}
+            ?disabled=${busy} @click=${() => { registrationMode = "manual"; draw(); }}>Enter IDs manually</button>
+        </div>
+        ${method === "manual" ? manualRegistration() : method === "guided" ? guidedRegistration() : nothing}
+      `}
+  </details>`;
+}
+
+function directorySettings(reg) {
+  return html`<section id="entra-connection">
+    <div class="settings-heading">
+      <h2>${settingsIcon("directory")}Microsoft Entra ID</h2>
+      <span class="pill">Active</span>
+      ${checkButton("graph", "Check Graph", async () => {
+        await api("entra/check", {});
+        return "Entra directory reads succeeded.";
+      })}
+    </div>
+    ${resultFor("graph")}
+    <dl class="settings-fields">
+      ${reg.admin ? html`<dt>${reg.admin.type === "group" ? "Admin group" : "Administrator"}</dt>
+        <dd>${reg.admin.name}${reg.admin.login ? html` <span class="muted">${reg.admin.login}</span>` : nothing}</dd>` : nothing}
+      <dt>Tenant ID</dt><dd><code>${reg.tenant}</code></dd>
+    </dl>
+    ${reg.fingerprint ? certificatePanel(reg) : html`<p>Certificate expires ${reg.expires}</p>`}
+    ${appRegistration(reg)}
+  </section>`;
+}
+
 function settings() {
   if (session.connect) return connectWizard();
-  const pending = session.pending,
-    reg = session.registration;
-  return html`<h1>
-      ${session.kind === "setup" ? "Connect your organization" : "Settings"}
-    </h1>
-    <p>
-      ${session.kind === "setup" ? "Start with Microsoft Entra ID. After sign-in you can connect Jamf Pro and create your first address book." : "Manage software updates, directory access, administrator sign-in and device inventory."}
-    </p>
-    ${session.kind === "admin" ? updatePanel() : nothing}
-    ${
-      reg
-        ? html`<section>
-            <div class="line">
-              <h2>Microsoft Entra ID</h2>
-              <span class="pill">Active</span>
-            </div>
-            Tenant <code>${reg.tenant}</code>
-            ${session.kind === "admin" && reg.fingerprint ? certificatePanel(reg) : html`<p>Certificate expires ${reg.expires}</p>`}
-            ${reg.admin ? html`<p>Administrator · ${reg.admin.name} <code>${reg.admin.login || reg.admin.id}</code></p>` : nothing}
-          </section>`
-        : nothing
-    }
-    ${
-      reg && !pending && !setupAccount
-        ? html`<details>
-            <summary>Replace registration</summary>
-            ${guidedRegistration()}
-          </details>`
-        : guidedRegistration()
-    }
-    ${
-      !setupAccount && !pending?.proposed
-        ? html`<details ?open=${manualSetup || !!pending?.client}>
-            <summary>Manual registration with tenant and client IDs</summary>
-            <section>
-              <div class="line">
-                <span class="badge">1</span>
-                <h2 class="grow">
-                  ${reg ? "Replace registration" : "Register OpenContact in Entra ID"}
-                </h2>
+  const reg = session.registration;
+  if (session.kind === "admin") {
+    return html`<h1 class="settings-title">Settings</h1>
+      <div class="settings-layout">
+        <div class="connections">
+          ${reg ? directorySettings(reg) : registrationSetup()}
+          ${jamfConnection()}
+        </div>
+        <div class="system-settings panel">
+          ${updatePanel()}
+          ${alertSettings()}
+          ${cardDavSettings()}
+        </div>
+      </div>`;
+  }
+  return html`<h1>Connect your organization</h1>
+    <p>Start with Microsoft Entra ID. After sign-in you can connect Jamf Pro and create your first address book.</p>
+    ${reg ? html`<section>
+      <div class="line"><h2>Microsoft Entra ID</h2><span class="pill">Active</span></div>
+      Tenant <code>${reg.tenant}</code>
+      <p>Certificate expires ${reg.expires}</p>
+      ${reg.admin ? html`<p>Administrator · ${reg.admin.name} <code>${reg.admin.login || reg.admin.id}</code></p>` : nothing}
+    </section>` : nothing}
+    ${registrationSetup()}`;
+}
+
+function registrationSetup() {
+  const { pending, registration: reg } = session;
+  return html`${reg && !pending && !setupAccount
+    ? html`<details><summary>Replace registration</summary>${guidedRegistration()}</details>`
+    : guidedRegistration()}
+    ${!setupAccount && !pending?.proposed
+      ? html`<details ?open=${manualSetup || !!pending?.client}>
+          <summary>Manual registration with tenant and client IDs</summary>
+          ${manualRegistration()}
+        </details>`
+      : nothing}`;
+}
+
+function manualRegistration() {
+  const { pending, registration: reg } = session;
+  return html`
+    <section>
+      <div class="line">
+        <span class="badge">1</span>
+        <h2 class="grow">
+          ${reg ? "Replace registration" : "Register OpenContact in Entra ID"}
+        </h2>
+      </div>
+      <p>
+        Use a known tenant ID to run the original registration script.
+        The private key stays on this server.
+      </p>
+      <form
+        @submit=${action(async (body) => {
+          await api("registration", body);
+          manualSetup = true;
+          await load();
+        })}
+      >
+        <label
+          >Directory (tenant) ID<input
+            name="tenant"
+            required
+            placeholder="00000000-0000-0000-0000-000000000000"
+            .value=${pending?.tenant || reg?.tenant || ""}
+            ?readonly=${!!reg}
+        /></label>
+        <button ?disabled=${busy} class=${pending ? "" : "primary"}>
+          Prepare registration
+        </button>
+      </form>
+      ${
+        pending && !pending.guided
+          ? html`<div class="inset">
+                Redirect URI<br /><code>${session.callback}</code
+                ><br />Certificate SHA-256 (base64url)<br /><code
+                  >${pending.thumbprint}</code
+                >
               </div>
               <p>
-                Use a known tenant ID to run the original registration script.
-                The private key stays on this server.
+                Run in PowerShell 7.2 or newer as an Entra
+                administrator. Review the script before approving the
+                temporary delegated permission
+                <code>Application.ReadWrite.All</code>.
+              </p>
+              <a
+                href="/api/registration/script"
+                download
+                class="button primary"
+                >Download registration script</a
+              >
+              <pre>
+Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
+./Register-OpenContact.ps1</pre>
+              <small
+                >Keep this tab open. The setup session lasts 30
+                minutes.</small
+              >`
+          : nothing
+      }
+    </section>
+    ${
+      pending && !pending.guided
+        ? html`<section>
+              <div class="line">
+                <span class="badge">2</span>
+                <h2 class="grow">Verify Microsoft Graph access</h2>
+              </div>
+              <p>
+                Grant admin consent in Entra for
+                <code>User.Read.All</code> and
+                <code>GroupMember.Read.All</code>. In Enterprise
+                applications, assign yourself the OpenContact
+                administrator role.
               </p>
               <form
                 @submit=${action(async (body) => {
-                  await api("registration", body);
-                  manualSetup = true;
+                  await api("registration/check", body);
                   await load();
+                  message =
+                    "Directory access verified. Complete sign-in below.";
                 })}
               >
                 <label
-                  >Directory (tenant) ID<input
-                    name="tenant"
+                  >Application (client) ID<input
                     required
-                    placeholder="00000000-0000-0000-0000-000000000000"
-                    .value=${pending?.tenant || reg?.tenant || ""}
-                    ?readonly=${!!reg}
+                    name="client"
+                    .value=${pending.client || ""}
                 /></label>
-                <button ?disabled=${busy} class=${pending ? "" : "primary"}>
-                  Prepare registration
-                </button>
+                <button ?disabled=${busy}>Test directory access</button>
               </form>
-              ${
-                pending && !pending.guided
-                  ? html`<div class="inset">
-                        Redirect URI<br /><code>${session.callback}</code
-                        ><br />Certificate SHA-256 (base64url)<br /><code
-                          >${pending.thumbprint}</code
-                        >
-                      </div>
-                      <p>
-                        Run in PowerShell 7.2 or newer as an Entra
-                        administrator. Review the script before approving the
-                        temporary delegated permission
-                        <code>Application.ReadWrite.All</code>.
-                      </p>
-                      <a
-                        href="/api/registration/script"
-                        download
-                        class="button primary"
-                        >Download registration script</a
-                      >
-                      <pre>
-Install-Module Microsoft.Graph.Authentication -Scope CurrentUser
-./Register-OpenContact.ps1</pre>
-                      <small
-                        >Keep this tab open. The setup session lasts 30
-                        minutes.</small
-                      >`
-                  : nothing
-              }
             </section>
-            ${
-              pending && !pending.guided
-                ? html`<section>
-                      <div class="line">
-                        <span class="badge">2</span>
-                        <h2 class="grow">Verify Microsoft Graph access</h2>
-                      </div>
-                      <p>
-                        Grant admin consent in Entra for
-                        <code>User.Read.All</code> and
-                        <code>GroupMember.Read.All</code>. In Enterprise
-                        applications, assign yourself the OpenContact
-                        administrator role.
-                      </p>
-                      <form
-                        @submit=${action(async (body) => {
-                          await api("registration/check", body);
-                          await load();
-                          message =
-                            "Directory access verified. Complete sign-in below.";
-                        })}
-                      >
-                        <label
-                          >Application (client) ID<input
-                            required
-                            name="client"
-                            .value=${pending.client || ""}
-                        /></label>
-                        <button ?disabled=${busy}>Test directory access</button>
-                      </form>
-                    </section>
-                    <section>
-                      <div class="line">
-                        <span class="badge">3</span>
-                        <h2 class="grow">Confirm administrator sign-in</h2>
-                      </div>
-                      <p>
-                        A successful sign-in activates the verified registration
-                        and signs out previous sessions. Failed tests leave your
-                        current registration in place.
-                      </p>
-                      <button
-                        class="primary"
-                        ?disabled=${busy || !pending.client}
-                        @click=${login(true)}
-                      >
-                        Sign in and activate
-                      </button>
-                    </section>`
-                : nothing
-            }
-          </details>`
-        : nothing
-    }
-    ${
-      session.kind === "admin"
-        ? html`${jamfConnection()} ${connectionTests()}`
+            <section>
+              <div class="line">
+                <span class="badge">3</span>
+                <h2 class="grow">Confirm administrator sign-in</h2>
+              </div>
+              <p>
+                A successful sign-in activates the verified registration
+                and signs out previous sessions. Failed tests leave your
+                current registration in place.
+              </p>
+              <button
+                class="primary"
+                ?disabled=${busy || !pending.client}
+                @click=${login(true)}
+              >
+                Sign in and activate
+              </button>
+            </section>`
         : nothing
     }`;
 }
@@ -1656,6 +1734,7 @@ let jamfMode,
   jamfAccess,
   checkingAccess = false;
 function showJamfMode(mode) {
+  checkResult = undefined;
   jamfMode = mode;
   jamfAccess = undefined;
   error = message = "";
@@ -1727,16 +1806,27 @@ function jamfConnection() {
   const manual = jamfMode === "manual";
   const origin = current?.origin || setup.origin || "";
   return html`<section id="jamf-connection">
-    <div class="line">
-      <h2>Jamf Pro</h2>
-      ${current ? html`<span class="pill">Connected</span>` : setup.pending ? html`<span class="pill">Test pending</span>` : nothing}
+    <div class="settings-heading">
+      <h2>${settingsIcon("devices")}Jamf Pro</h2>
+      ${current ? html`<span class="pill">Connected</span>
+        ${checkButton("jamf", "Check Jamf permissions", async () => {
+          const r = await api("jamf/check", {});
+          return "Jamf profile inventory accessible. Found " + r.groups + " groups.";
+        })}` : setup.pending ? html`<span class="pill neutral">Test pending</span>` : nothing}
     </div>
+    ${resultFor("jamf")}
     ${
       current
-        ? html`<p>
-            <b>${current.origin}</b><br />${current.label || "API client"} ·
-            <code>${current.client}</code>
-          </p>`
+        ? html`<div class="jamf-details">
+            <dl class="settings-fields">
+              <dt>Server</dt><dd>${current.origin}</dd>
+              ${current.label ? html`<dt>API client</dt><dd>${current.label}</dd>` : nothing}
+              <dt>Client ID</dt><dd><code>${current.client}</code></dd>
+            </dl>
+            ${!manual ? html`<button ?disabled=${busy} @click=${() => showJamfMode("manual")}>
+              Replace API credentials
+            </button>` : nothing}
+          </div>`
         : setup.pending
           ? html`<p>
               The client <b>${setup.label}</b> is saved for ${origin}. Verify
@@ -1749,12 +1839,9 @@ function jamfConnection() {
             </p>`
     }
     ${
-      !manual && !automatic
+      current && !manual ? nothing : !manual && !automatic
         ? html`<div class="actions">
-            ${
-              current
-                ? nothing
-                : setup.pending
+            ${setup.pending
                   ? html`<button
                       class="primary"
                       ?disabled=${busy}
@@ -1771,7 +1858,7 @@ function jamfConnection() {
                     </button>`
             }
             <button ?disabled=${busy} @click=${() => showJamfMode("manual")}>
-              ${current ? "Replace API credentials" : "Use an existing API client"}
+              Use an existing API client
             </button>
           </div>`
         : html` ${
@@ -1904,64 +1991,43 @@ function jamfConnection() {
   </section>`;
 }
 
-function connectionTests() {
-  return html`<section>
-      <h2>Connection checks</h2>
-      <p>
-        Test directory reads and Jamf inventory without deploying profiles.
-        Profile creation and removal are verified during the pilot.
-      </p>
-      <div class="actions">
-        <button
-          @click=${action(async () => {
-            await api("entra/check", {});
-            message = "Entra directory reads succeeded.";
-          })}
-        >
-          Check Graph
-        </button>
-        <button
-          ?disabled=${!data.jamf}
-          @click=${action(async () => {
-            const r = await api("jamf/check", {});
-            message =
-              "Jamf profile inventory accessible. Found " +
-              r.groups +
-              " groups.";
-          })}
-        >
-          Check Jamf permissions
-        </button>
-      </div>
-      <div class="inset">
-        CardDAV endpoint<br /><code>${location.origin}/dav/</code><br /><small
-          >Before deploying, run
-          <code>docker compose exec -T app node scripts/check-tunnel.js</code>
-          on the host.</small
-        >
-      </div>
-    </section>
-    <section>
-      <div class="line">
-        <h2>Alert delivery</h2>
-        <span class="pill"
-          >${data.mail ? "SMTP configured" : "Console only"}</span
-        >
-      </div>
-      <p>
-        Configure the SMTP relay and recipients in the server environment.
-        Incident emails omit contact details and link to this console.
-      </p>
-      <button
-        ?disabled=${!data.mail}
-        @click=${action(async () => {
-          await api("alerts/test", {});
-          message = "Test email accepted by the relay.";
-        })}
-      >
-        Send test email
-      </button>
-    </section>`;
+function cardDavSettings() {
+  const endpoint = location.origin + "/dav/";
+  return html`<section id="carddav-settings">
+    <div class="settings-heading"><h2>${settingsIcon("link")}CardDAV endpoint</h2></div>
+    <div class="endpoint">
+      <code>${endpoint}</code>
+      ${checkButton("copy", "Copy URL", async () => {
+        try {
+          await navigator.clipboard.writeText(endpoint);
+          return "CardDAV URL copied.";
+        } catch {
+          return "Select the URL and copy it manually.";
+        }
+      })}
+    </div>
+    ${resultFor("copy")}
+    <details><summary>Test from the Docker host</summary>
+      <p>Before deploying profiles, check that the public endpoint accepts CardDAV requests.</p>
+      <pre>docker compose exec -T app node scripts/check-tunnel.js</pre>
+    </details>
+  </section>`;
+}
+
+function alertSettings() {
+  return html`<section id="alert-settings">
+    <div class="settings-heading">
+      <h2>${settingsIcon("alerts")}Alert delivery</h2>
+      <span class=${data.mail ? "pill" : "pill neutral"}>${data.mail ? "SMTP configured" : "Console only"}</span>
+    </div>
+    ${data.mail ? html`<p>Incident emails link to this console and omit contact details.</p>
+      ${checkButton("email", "Send test email", async () => {
+        await api("alerts/test", {});
+        return "Test email accepted by the relay.";
+      })}
+      ${resultFor("email")}`
+      : html`<p>Alerts appear in Operations. To receive email, configure the SMTP relay and recipients on the server.</p>`}
+  </section>`;
 }
 function chooseDeployment(a) {
   return html`<section>

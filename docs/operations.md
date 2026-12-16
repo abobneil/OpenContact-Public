@@ -10,6 +10,13 @@ Live Jamf assignments refresh every five minutes. Pilot rules follow the chosen 
 
 The worker checks profile scope before enabling reads. It reconciles ambiguous requests before retrying and polls installation inventory separately. Use **Devices** to retry a failed operation, rotate a device credential or revoke a phone. Use **Activity** to see the last 80 recorded actions. Inspect the profile directly in Jamf if there is an ownership or scope warning. Never paste a profile, credential, registration link or raw directory response into a bug report.
 
+## Check connections in Settings
+
+- **Microsoft Entra ID → Check Graph** tests directory reads. Expand **App registration** to inspect the application and administrator IDs. Use **Guided setup** or **Enter IDs manually** only when replacing the registration. For routine certificate renewal, use **Rotate certificate**.
+- **Jamf Pro → Check Jamf permissions** tests inventory access. These checks do not deploy profiles. Verify creation and removal during a pilot.
+- **CardDAV endpoint → Copy URL** copies the public address. Expand **Test from the Docker host** for the endpoint check command.
+- **Alert delivery** shows whether email is configured. When SMTP is available, choose **Send test email** to test relay acceptance.
+
 ## Rotate the Entra signing certificate
 
 Rotate while the current certificate still works. The signing certificate authenticates OpenContact to Microsoft. It is separate from the HTTPS certificate and Jamf device profiles. Use the existing app registration so the client ID, consent, administrator assignment and directory sources stay in place.
